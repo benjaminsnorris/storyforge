@@ -534,7 +534,20 @@ class TestElapsedCounts:
         ('Claire has been missing for nine days', 'has been missing for nine days'),
         ('In the past two weeks it rained every night', 'in the past two weeks'),
         ('It is ten years since the mill burned', 'ten years since'),
-        ('Hank stopped drinking three months earlier', 'three months earlier'),
+        # #797's review SF-1: common phrasings
+        ('Missing persons report ten days old', 'ten days old'),
+        ('Claire, missing for nine days, is held in a shed', 'missing for nine days'),
+        ('Claire has been dead nine days', 'has been dead nine days'),
+        ('It has been 9 days since the fire', 'has been 9 days'),
+        ("Hank hasn't slept in three days", "hasn't slept in three days"),
+        # T-2: the other forms
+        ("She's been awake for two days", "'s been awake for two days"),
+        ('It is two weeks before now', 'two weeks before now'),
+        ('Two years before this she left', 'two years before this'),
+        ('Hank has been sober for the last three months',
+         'has been sober for the last three months'),
+        ('It rained over the past two weeks', 'over the past two weeks'),
+        ('During the past two days she ate nothing', 'during the past two days'),
     ])
     def test_a_count_from_the_scenes_day(self, statement, phrase):
         assert questions.elapsed_count(statement) == phrase
@@ -545,6 +558,17 @@ class TestElapsedCounts:
         'Claire is a 34-year-old nurse', 'Claire is 34 years old',   # an age
         'The hearing is on Thursday', 'Hank went back to work on Monday',
         'She has been a nurse since she was twenty',
+        # #797's review CR-1: an ended span, or one from another event
+        'He had been married for six years before she died',
+        'She had been there for two days when the storm came',
+        'She had been a nurse for twelve years before the fire',
+        'He has been gone for two days when she arrives',
+        'Hank stopped drinking three months earlier',
+        'Two weeks later he has been there for three days',
+        'Claire was missing for nine days',
+        # a future, counted forward
+        'Hank has two weeks to live', 'She has a meeting in three days',
+        'She has a hearing within two weeks',
     ])
     def test_not_a_count_from_the_scenes_day(self, statement):
         assert questions.elapsed_count(statement) == ''
@@ -606,6 +630,35 @@ class TestElapsedCounts:
         got = facts_to_ask([{**CLAIRE, 'scene_id': ''}], 'pewter-town', E4_ORDER,
                            {'claire renaud'}, registry=set())
         assert [r['id'] for r in got.facts] == ['claire-renaud']
+
+    def test_its_own_scenes_day_unknown_is_left_out(self):
+        # T-3: the fact's scene has no day, the asked scene has one
+        got = facts_to_ask([CLAIRE], 'pewter-town', E4_ORDER, {'claire renaud'},
+                           registry=set(), days={'pewter-town': 2})
+        assert got.facts == [] and got.relative == ['claire-renaud']
+        q = questions.question_for(CLAIRE, 'Claire', E4_ORDER, asked_in='pewter-town',
+                                   days={'pewter-town': 2})
+        assert 'the days between them aren\'t known' in q.text
+
+    def test_absent_or_no_subject_is_said_as_such_not_as_a_day_unknown(self):
+        # SF-3/CR-2: relative was filled before the presence filter
+        rows = [CLAIRE, {**CLAIRE, 'id': 'nobody', 'subject': ''}]
+        got = facts_to_ask(rows, 'pewter-town', E4_ORDER, set(),
+                           registry={'claire renaud'}, days={})
+        assert got.relative == [] and got.absent == ['claire-renaud']
+        assert got.no_subject == ['nobody']
+        # can't be placed (in no registry) and the day unknown: left out, not unplaced
+        got = facts_to_ask([CLAIRE], 'pewter-town', E4_ORDER, set(), registry=set(), days={})
+        assert got.relative == ['claire-renaud'] and got.unplaced == []
+
+    def test_a_scenes_own_time_with_a_count_is_only_scene_bound(self):
+        # T-3: never also relative
+        own = row('own', 'timeline', subject='claire-renaud', scene='missing-persons',
+                  statement='The scene takes place nine days after Claire was reported, '
+                            'two days ago')
+        got = facts_to_ask([own], 'pewter-town', E4_ORDER, {'claire renaud'},
+                           registry=set(), days={})
+        assert got.scene_bound == ['own'] and got.relative == []
 
 
 # ============================================================================
@@ -1390,6 +1443,14 @@ class TestCheckQuestions:
         assert 'tessa-left' not in r.asked_fact_ids
         assert any(n.startswith('1 fact(s) of other scenes with an elapsed count')
                    and n.endswith('not asked: tessa-left') for n in r.notes)
+        # SF-3/CR-2: the note names at most SCENE_BOUND_NAMED
+        many = [{**TESSA_KIND, 'id': f'left-{n:02}',
+                 'statement': f'Tessa left guild {n} nine days ago'} for n in range(12)]
+        r, _ = self._check(project_dir, _add_rows(project_dir, *many),
+                           [Record('at', 'Tessa', '')])
+        note = next(n for n in r.notes if 'with an elapsed count' in n)
+        # the two facts above, then these twelve
+        assert note.startswith('14 fact(s)') and note.endswith('left-07 and 4 more')
         # a dispute must be ruled: asked, with which scene comes first
         assert 'this scene comes after it, so a larger count here can agree' in asked[0]
 

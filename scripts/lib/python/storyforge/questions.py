@@ -538,25 +538,24 @@ def facts_to_ask(rows: list[dict], scene_id: str, order: dict[str, int],
     days = days or {}
     out = Selection()
     out.scene_bound = [r['id'] for r in holding if scene_bound(r)]
-    out.relative = [r['id'] for r in holding if r['id'] not in out.scene_bound
-                    and (r.get('scene_id') or '').strip() in order
-                    and elapsed_count(r.get('statement') or '')
-                    and _gap(r, scene_id, days) is None]
     asked = []
     for r in holding:
-        if r['id'] in out.scene_bound or r['id'] in out.relative:
+        if r['id'] in out.scene_bound:
             continue
         subject = (r.get('subject') or '').strip()
         key = _lookup(subject, chars or {}, places or {})
         if not subject:
             out.no_subject.append(r['id'])
-        elif key in present:
-            asked.append(r)
-        elif key not in registry:
-            asked.append(r)
-            out.unplaced.append(r['id'])
-        else:
+        elif key in registry and key not in present:
             out.absent.append(r['id'])
+        elif (r.get('scene_id') or '').strip() in order \
+                and elapsed_count(r.get('statement') or '') and _gap(r, scene_id, days) is None:
+            # would be asked, but the gap to its own day can't be given
+            out.relative.append(r['id'])
+        else:
+            asked.append(r)
+            if key not in present:
+                out.unplaced.append(r['id'])
     stale = {r['id'] for r in asked if _stale(r, scene_id, days)}
     rank = {t: n for n, t in enumerate(TYPE_SALIENCE)}
     at = order.get(scene_id)
@@ -581,7 +580,8 @@ def facts_to_ask(rows: list[dict], scene_id: str, order: dict[str, int],
 
 
 #: How many scene-bound timeline states a note names (#782's review CR-2:
-#: nothing ends them, so the list grows with the book)
+#: nothing ends them, so the list grows with the book); also how many facts
+#: left out for an unknown day (`Selection.relative`, #797's review SF-3)
 SCENE_BOUND_NAMED = 10
 
 
@@ -643,31 +643,57 @@ def _stale(r: dict, scene_id: str, days: dict[str, int]) -> bool:
 
 _COUNT = rf'{_NUM}\s+(?:(?:full|whole|long)\s+)?{_UNIT}'
 #: #796: elapsed counts that run from the day of the scene a fact was read
-#: from (`elapsed_count`)
+#: from (`elapsed_count`). Precision over recall: a count read as relative
+#: that isn't is told to add the gap, which turns agreement into a false
+#: contradiction (and, a day unknown, drops the fact). So no `had`, no
+#: "earlier" (an ended span, or one from another event: #797's review CR-1)
 _ELAPSED = (
-    # "nine days ago", "three weeks earlier", "ten years since the war"
-    re.compile(rf'\b{_COUNT}\s+(?:ago|earlier|since|before (?:this|now))\b'),
-    # "has been missing for nine days", "had lived there for six years"
-    re.compile(rf"\b(?:has|have|had|'s)\s+been\b[^.;]{{0,60}}?\bfor\s+"
+    # "nine days ago", "ten years since the war", "two weeks before now"
+    re.compile(rf'\b{_COUNT}\s+(?:ago|since|before (?:this|now))\b'),
+    # "has been missing for nine days", "'s been dead nine days", "it has
+    # been 9 days", "hasn't slept in three days", "has lived there three years"
+    re.compile(rf"(?:\b(?:has|have)(?:n't|\s+not)?|'s)\s+(?!to\b)[^.;,]{{0,40}}?"
+               rf"(?:\bfor\s+|(?<=n't )\w+\s+in\s+|(?<=not )\w+\s+in\s+|(?<! in )(?<!within )\b)"
                rf'(?:the\s+(?:last|past)\s+)?{_COUNT}\b'),
     # "in the last three days", "over the past two weeks"
     re.compile(rf'\b(?:in|for|over|during)\s+the\s+(?:last|past)\s+{_COUNT}\b'),
+    # "a report ten days old" (days or weeks: "34 years old" is an age)
+    re.compile(rf'\b{_NUM}\s+(?:hour|day|night|week)s?\s+old\b'),
+    # "missing for nine days", unless "was" or "had been" ends the span
+    re.compile(rf'(?<!was )(?<!were )(?<!had been )\b(?:missing|gone|dead|awake|asleep|'
+               rf'away|absent|unconscious|captive|sober)\s+for\s+{_COUNT}\b'),
 )
+#: After the count: it ends at or runs to another event ("for two days when
+#: the storm came", "before she died"), so it isn't counted from the scene
+_ENDED_BY = re.compile(r'\s*,?\s*(?:when|before|until|till|by the time|after|to\b|left\b|'
+                       r'from now|later|earlier)\b')
+#: Before the count: the statement moves its own clock ("Two weeks later he
+#: has been there for three days")
+_MOVED_CLOCK = re.compile(rf'\b{_COUNT}\s+(?:later|earlier|after|afterwards?)\b|\blater\b')
 
 
 def elapsed_count(statement: str) -> str:
     """The first count of elapsed time in a fact's `statement` that runs
     from the day of the scene it was read from, or '' (#796): "nine days
-    ago", "for three weeks" after "has been", "in the past two days", "ten
-    years since". Asked unchanged of a later scene it reads as that scene's
-    count (E4 run 2, 2026-11-27: `missing-persons`' "reported missing nine
-    days ago", asked of `pewter-town` the next day, contradicted its "ten
-    days old"). A count tied to another event ("three days later", "two
-    days before the wedding") or an age ("34-year-old") is not one. The
-    counts are `continuity`'s time check's (`_NUM`, `_UNIT`)."""
+    ago", "has been missing for nine days", "has been dead nine days",
+    "hasn't slept in three days", "in the past two days", "ten years
+    since", "a report ten days old", "missing for nine days". Asked
+    unchanged of a later scene it reads as that scene's count (E4 run 2,
+    2026-11-27: `missing-persons`' "reported missing nine days ago", asked
+    of `pewter-town` the next day, contradicted its "ten days old"). Not
+    one (#797's review): a count tied to another event ("three days
+    later", "two days earlier", "for two days when the storm came", "two
+    days before the wedding"), an ended span ("had been married for six
+    years", "was missing for nine days"), a count after the statement
+    moves its own clock ("Two weeks later..."), a future ("has two weeks to
+    live") or an age ("34 years old"). The counts are `continuity`'s time
+    check's (`_NUM`, `_UNIT`)."""
     text = ' '.join((statement or '').lower().split())
-    found = [m for m in (p.search(text) for p in _ELAPSED) if m]
-    return min(found, key=lambda m: m.start()).group(0) if found else ''
+    for m in sorted((m for p in _ELAPSED for m in p.finditer(text)), key=lambda m: m.start()):
+        if _ENDED_BY.match(text, m.end()) or _MOVED_CLOCK.search(text, 0, m.start()):
+            continue
+        return m.group(0)
+    return ''
 
 
 def _gap(r: dict, scene_id: str, days: dict[str, int] | None) -> int | None:
@@ -1427,7 +1453,9 @@ def check_questions(project_dir: str, scene_id: str, *, prose: str, rows: list[d
                             f'count from their own scene\'s day ("nine days ago"), where that '
                             f'day or this scene\'s isn\'t a whole number in scenes.csv '
                             f'timeline_day, so the gap can\'t be given: not asked: '
-                            + ', '.join(relative))
+                            + ', '.join(relative[:SCENE_BOUND_NAMED])
+                            + (f' and {len(relative) - SCENE_BOUND_NAMED} more'
+                               if len(relative) > SCENE_BOUND_NAMED else ''))
     if picked.stale:
         cut = [q.fact_id for q in questions[MAX_QUESTIONS:] if q.fact_id in picked.stale]
         result.notes.append(f'{len(picked.stale)} state trait(s) set on an earlier day than '
