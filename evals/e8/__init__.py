@@ -120,8 +120,8 @@ EXCLUDED_CASES = {
     # Found 2026-11-28 (E8 re-record, #791): #614's audit searched for the
     # case's quote ("Second floor") and missed that the pre-pass vigil says
     # "fourth floor", also not the ground floor.
-    'governor-026': ('the pre-pass the-governors-vigil already says "Tam Erdel. Fourth floor." '
-                     'against haddons-reckoning\'s ground floor, so the error predates the pass'),
+    'governor-026': ('the pre-pass the-governors-vigil already says "Tam Erdel, fourth floor, '
+                     'seven years old." against haddons-reckoning\'s ground floor, so the error predates the pass'),
 }
 
 # storyforge-migrate-elaborate's scenes.csv columns

@@ -208,19 +208,19 @@ def test_consistency_suite_merges_into_the_spread_file(tmp_path, monkeypatch):
                                                             'run3': 'a'}},
                                          errored={'e2-carol': {'run2': 'old miss'}})))
     cases = tmp_path / 'cases.json'
-    report = {'git_sha': 'b', 'results': [_result('e4-generation', {'cp10k': 1.0})]}
+    report = {'git_sha': 'b', 'results': [_result('e2-carol', {'cp10k': 1.0})]}
     calls, labels = [], []
     monkeypatch.setattr(consistency, 'run_all',
                         lambda suites, mode, d, run='': labels.append(run)
                         or calls.append([s.name for s in suites]) or report)
     # the old E2 error isn't this run's: exit 0
-    assert consistency.main(['--suite', 'e4-generation', '--spread-file', str(spread),
+    assert consistency.main(['--suite', 'e2-carol', '--spread-file', str(spread),
                              '--cases-file', str(cases)]) == 0
     out = json.loads(spread.read_text())
-    assert calls == [['e4-generation']] * 3
+    assert calls == [['e2-carol']] * 3
     assert labels == ['', 'run2', 'run3']   # a private suite's cassettes(run) per run
-    assert set(out['suites']) == {'e3-extraction', 'e4-generation'}
-    assert out['git_sha']['e4-generation'] == {'run1': 'b', 'run2': 'b', 'run3': 'b'}
+    assert set(out['suites']) == {'e3-extraction', 'e2-carol'}
+    assert out['git_sha']['e2-carol'] == {'run1': 'b', 'run2': 'b', 'run3': 'b'}
     assert out['git_sha']['e3-extraction'] == {'run1': 'a', 'run2': 'a', 'run3': 'a'}
     assert not cases.exists()   # E8 wasn't replayed: its case file is left alone
 
@@ -231,7 +231,7 @@ def test_consistency_suite_with_an_unreadable_spread_file_says_so(tmp_path, monk
     spread.write_text('{not json')
     monkeypatch.setattr(consistency, 'run_all',
                         lambda *a, **kw: {'git_sha': 'b', 'results': []})
-    assert consistency.main(['--suite', 'e4-generation', '--spread-file', str(spread),
+    assert consistency.main(['--suite', 'e2-carol', '--spread-file', str(spread),
                              '--cases-file', str(tmp_path / 'c.json')]) == 2
     assert "can't merge" in capsys.readouterr().err
     assert spread.read_text() == '{not json'
@@ -243,10 +243,10 @@ def test_consistency_suite_that_errors_leaves_the_spread_file(tmp_path, monkeypa
     import consistency
     spread = tmp_path / 'spread.json'
     spread.write_text('{"kept": "as it was"}')
-    report = {'git_sha': 'b', 'results': [_result('e4-generation', {}, status='error',
+    report = {'git_sha': 'b', 'results': [_result('e2-carol', {}, status='error',
                                                   error='CassetteMiss: reading 2')]}
     monkeypatch.setattr(consistency, 'run_all', lambda *a, **kw: report)
-    assert consistency.main(['--suite', 'e4-generation', '--spread-file', str(spread),
+    assert consistency.main(['--suite', 'e2-carol', '--spread-file', str(spread),
                              '--cases-file', str(tmp_path / 'c.json')]) == 2
     assert 'left as it was' in capsys.readouterr().err
     assert spread.read_text() == '{"kept": "as it was"}'
@@ -255,8 +255,8 @@ def test_consistency_suite_that_errors_leaves_the_spread_file(tmp_path, monkeypa
 def test_consistency_suite_without_a_spread_file_says_so(tmp_path, monkeypatch, capsys):
     import consistency
     monkeypatch.setattr(consistency, 'run_all',
-                        lambda *a, **kw: {'git_sha': 'b', 'results': [_result('e4-generation', {})]})
-    assert consistency.main(['--suite', 'e4-generation', '--spread-file',
+                        lambda *a, **kw: {'git_sha': 'b', 'results': [_result('e2-carol', {})]})
+    assert consistency.main(['--suite', 'e2-carol', '--spread-file',
                              str(tmp_path / 'none.json'),
                              '--cases-file', str(tmp_path / 'c.json')]) == 2
     assert "can't merge" in capsys.readouterr().err
