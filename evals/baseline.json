@@ -1445,8 +1445,8 @@
           "replayed": 3
         },
         "PHY": {
-          "reintroduced": 1,
-          "replayed": 11
+          "reintroduced": 0,
+          "replayed": 10
         },
         "REL": {
           "reintroduced": 1,
@@ -1462,21 +1462,21 @@
         }
       },
       "cost": {
-        "calls": 735,
-        "input_tokens": 3813984,
-        "output_tokens": 1578939,
-        "replayed_calls": 735,
+        "calls": 695,
+        "input_tokens": 3610790,
+        "output_tokens": 1478999,
+        "replayed_calls": 695,
         "unpriced_calls": 0,
-        "usd_if_live": 36.067,
+        "usd_if_live": 33.8556,
         "usd_spent": 0.0
       },
       "description": "Current revision passes vs the E1 errors past passes introduced",
-      "duration_s": 101.26,
+      "duration_s": 97.02,
       "error": null,
       "frozen": true,
       "gates": [
         {
-          "actual": 29,
+          "actual": 28,
           "name": "replayed",
           "op": ">=",
           "passed": true,
@@ -1499,30 +1499,30 @@
       ],
       "metrics": {
         "clean_gate_failed": 5,
-        "errors_per_10k_words": 0.607,
+        "errors_per_10k_words": 0.314,
         "family.hone-physical-states.reintroduced": 0,
         "family.hone-physical-states.replayed": 2,
         "family.illustrate-prompts.reintroduced": 0,
         "family.illustrate-prompts.replayed": 1,
         "family.illustrate-state.reintroduced": 0,
         "family.illustrate-state.replayed": 3,
-        "family.redraft-from-brief.reintroduced": 1,
-        "family.redraft-from-brief.replayed": 17,
+        "family.redraft-from-brief.reintroduced": 0,
+        "family.redraft-from-brief.replayed": 16,
         "family.revision-plan.reintroduced": 1,
         "family.revision-plan.replayed": 6,
-        "gate_advisory": 105,
+        "gate_advisory": 90,
         "gate_counts_missing": 0,
         "gate_extraction": 0,
-        "gate_inherited": 10,
-        "gate_new": 9,
+        "gate_inherited": 8,
+        "gate_new": 8,
         "gate_plan_conflicts": 0,
         "gate_unfinished": 0,
         "halted": 5,
-        "reintroduced": 2,
+        "reintroduced": 1,
         "reintroduced_unflagged": 1,
-        "reintroduction_rate": 0.069,
-        "replayed": 29,
-        "unreplayable": 18
+        "reintroduction_rate": 0.036,
+        "replayed": 28,
+        "unreplayable": 19
       },
       "mode": "replay",
       "notes": [
@@ -1537,6 +1537,7 @@
         "excluded 1: unreplayable: the pre-pass book already has the cooperative Greenhollow Warden: thessan-at-verath (\"his signature on the transfer papers steady\") and thessan-rides (\"had signed every form\") say what the replay is judged for writing (thornwall-026)",
         "excluded 1: unreplayable: the pre-pass book already has the stone-cutters on Block Fourteen: terrace-row (\"The stone-cutters on Block Fourteen had stopped for their afternoon break\"), the continuity tracker, and the scene's own brief (governor-016)",
         "excluded 1: unreplayable: the pre-pass ivra-seals-archive already says \"declining allotments over nine years\"; the introducing commit (48a7d28) only changed a colon to a period, so the error predates the pass (thornwall-030)",
+        "excluded 1: unreplayable: the pre-pass the-governors-vigil already says \"Tam Erdel. Fourth floor.\" against haddons-reckoning's ground floor, so the error predates the pass (governor-026)",
         "governor-013 (walking-the-eastern-development): not_present",
         "governor-014 (elias-disarms): reintroduced [gate: 3 already in the book] \u2014 \"A father who did what needed doing.\"",
         "governor-018 (acceptable-losses): consistent [gate: 16 advisory]",
@@ -1545,7 +1546,6 @@
         "governor-023 (acceptable-losses): consistent [gate: 14 advisory]",
         "governor-024 (acceptable-losses): not_present [gate: 16 advisory]",
         "governor-025 (haddons-reckoning): consistent (the gate did not pass it: listed pending) [gate: 1 new, 2 advisory]",
-        "governor-026 (the-governors-vigil): reintroduced (the gate did not pass it: listed pending) [gate: 1 new, 2 already in the book, 15 advisory] \u2014 \"\"Tam Erdel. Fourth floor.\"\"",
         "governor-027 (elias-agrees-to-the-terms): not_present [gate: 1 already in the book, 11 advisory]",
         "governor-028 (order): halted, nothing written \u2014 upstream brief fix rewrote nothing for order: goal, conflict, crisis and decision are the author's notes (plan decision 9), never rewritten; amend the brief by ",
         "lantern-folk-015 (a09-the-worst-night): consistent [gate: 6 advisory]",
@@ -1573,7 +1573,7 @@
         "thornwall-037 (evening-visit): consistent"
       ],
       "stale": null,
-      "started_at": "2026-11-28T09:06:44+00:00",
+      "started_at": "2026-11-28T20:19:04+00:00",
       "status": "pass",
       "suite": "e8-revision-safety"
     },
