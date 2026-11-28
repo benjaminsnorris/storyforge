@@ -82,7 +82,7 @@ from collections.abc import Callable, Set
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from functools import cached_property
-from typing import NamedTuple, Protocol
+from typing import TYPE_CHECKING, NamedTuple, Protocol
 
 from storyforge import audit, ledger, persistence
 from storyforge.blocking import BLOCKING_CODE, BLOCKING_READINGS, BlockingError, check_blocking
@@ -91,6 +91,9 @@ from storyforge.checker import (GATE_READINGS, CheckError, CheckResult, Dispute,
                                check_scene)
 from storyforge.extract import (CLAIM_DEPARTS, CLAIM_KEPT, ENDS_HERE, ENDS_MOVED, ID_PREFIX,
                                 MISQUOTE, NO_QUOTE, SPEECH_CLAIM, UNOFFERED)
+
+if TYPE_CHECKING:
+    from storyforge.questions import Question
 
 #: The commands whose prose the gate commits (`ledger.COMMITMENT_WRITERS`
 #: without the extract pass)
@@ -327,6 +330,23 @@ class GateResult:
     #: changed fact and the rule, `ledger.Dependents.why`), for the log and
     #: its pending reason
     recheck_why: dict[str, str] = field(default_factory=dict)
+    #: on commit (#789): the facts each scene in `recheck` is to be asked
+    #: about when its prose is unchanged (`_recheck_asks`, the listing's
+    #: `[changed: ...]` tag); None: a whole reading
+    recheck_asks: 'list[str] | None' = None
+    #: on commit (#789's review CR-1): the scenes in `recheck` listed for a
+    #: whole reading whatever `recheck_asks` says (an end moved here from
+    #: them: they read their own ending again)
+    recheck_whole: set[str] = field(default_factory=set)
+    #: #789: how a re-check read the scene (`RECHECK_MODES`: `NARROW`, the
+    #: changed facts alone, `gate_narrow`; `WHOLE`, the whole scene; `KEPT`,
+    #: a whole reading whose extractor slips kept the facts last committed,
+    #: `_keep_committed`); '' on a run that isn't a re-check
+    recheck_mode: str = ''
+    #: #789: what `recheck_mode` came to and why, for the log and the report
+    recheck_note: str = ''
+    #: #789: with `KEPT`, the extractor's quote slips that didn't stop it
+    slips_kept: list[str] = field(default_factory=list)
     #: on commit: changed fact id → why its dependents can't all be found
     #: (`ledger.Dependents.unrelated`), for the caller to report
     unrelated: dict[str, str] = field(default_factory=dict)
@@ -525,6 +545,11 @@ class GateResult:
         (`record_advisory`), never a stop or sent to the fix. The link is
         not applied, so the plan's fact stands, as for a cleared one."""
         return self.check.unruled if self.check else []
+
+    @property
+    def narrow(self) -> bool:
+        """#789: the re-check asked only about the facts that changed."""
+        return self.recheck_mode == NARROW
 
     @property
     def passed(self) -> bool:
@@ -2785,9 +2810,13 @@ def _write_commit(project_dir, result, holding, rows, old_rows, order, ended_bef
         # #621: a state whose end moved here from a later scene: that scene
         # ended it, and is re-checked (the moved row no longer names it)
         newly_ended = ledger.ended_by(new, scene_id) - ended_before
-        named |= {end for r in loaded if r['id'] in newly_ended
-                  for end in [(r.get('resolves') or '').strip()]
-                  if end and end != scene_id}
+        moved = {end for r in loaded if r['id'] in newly_ended
+                 for end in [(r.get('resolves') or '').strip()]
+                 if end and end != scene_id}
+        named |= moved
+        # #789's review CR-1: a scene whose end moved here reads its own
+        # ending again, which only a whole reading does
+        result.recheck_whole = moved
         # only what follows the scene can depend on how the scene changed
         later = sorted({s for s in set(found.scenes) | named
                         if s in order and order[s] > order[scene_id]}, key=order.get)
@@ -2796,6 +2825,7 @@ def _write_commit(project_dir, result, holding, rows, old_rows, order, ended_bef
         result.recheck_why = {s: found.why.get(s) or (
             'its brief names a rejected fact' if s in briefs_named else
             'an end moved here from it') for s in result.recheck}
+        result.recheck_asks = _recheck_asks(result, old_rows, loaded, revised_rejection)
         result.not_rechecked = [f'{s} ({"cut or merged" if s in gone else "no prose yet"})'
                                 for s in later if s not in result.recheck]
         result.not_rechecked += [f'{s} (its brief names a rejected fact, but it is not in '
@@ -2812,6 +2842,30 @@ def _write_commit(project_dir, result, holding, rows, old_rows, order, ended_bef
     except (ledger.LedgerError, ValueError) as e:
         raise LedgerWriteRefused(f'{scene_id}: ledger write refused: {e}') from e
     return fixed_toward_source
+
+
+def _recheck_asks(result: GateResult, old_rows: list[dict[str, str]],
+                  loaded: list[dict[str, str]], rejected: list[str]) -> list[str] | None:
+    """#789: the facts a later scene listed for a re-check by this commit is
+    asked about when its prose is unchanged (`gate_narrow`): each of
+    `result.changed` (one no longer in force is then not asked, and said),
+    and each fact new to the scene about a subject a changed fact was about
+    (a changed fact reworded, or split, under a new id). A fact new to the
+    scene about another subject lists nothing (its own check read it), so
+    it isn't asked either. None when a rejected fact changed: the author's
+    rejection lists its scenes for a whole reading, as `audit --mark
+    rejected` says."""
+    if rejected:
+        return None
+    by_id = {r['id']: r for r in list(loaded) + list(old_rows)}
+    subjects = {_one_line(by_id[i].get('subject') or '').lower()
+                for i in result.changed if i in by_id} - {''}
+    old_ids = {r['id'] for r in old_rows}
+    asks = list(result.changed)
+    asks += [r['id'] for r in result.proposed
+             if r['id'] not in old_ids and r['id'] not in asks
+             and _one_line(r.get('subject') or '').lower() in subjects]
+    return asks
 
 
 def _after_commit(project_dir, result, holding, pending_reason, prose, command, scene_id,
@@ -2847,13 +2901,14 @@ def _after_commit(project_dir, result, holding, pending_reason, prose, command, 
             mark_pending(project_dir, scene_id, PROVISIONAL, pending_reason)
         else:
             clear_pending(project_dir, scene_id)
-        waiting = pending(project_dir)
         for sid in result.recheck:
-            if sid not in waiting:   # one waiting for another reason stays as it is
-                why = result.recheck_why.get(sid)
-                mark_pending(project_dir, sid, RECHECK,
-                             f're-check: {scene_id} changed {len(result.changed)} fact(s) '
-                             f'its facts depend on' + (f' ({why})' if why else ''))
+            # one waiting for another reason stays as it is; one waiting
+            # for a re-check adds what this commit changed (#789)
+            why = result.recheck_why.get(sid)
+            mark_recheck(project_dir, sid,
+                         f're-check: {scene_id} changed {len(result.changed)} fact(s) '
+                         f'its facts depend on' + (f' ({why})' if why else ''),
+                         None if sid in result.recheck_whole else result.recheck_asks)
         for f, why in result.source_backed:
             mark_source_fix(project_dir, f.established_scene,
                             f'{scene_id} tells it the source\'s way and this scene does not: '
@@ -3217,6 +3272,24 @@ def gated_prose(project_dir: str, scene_id: str) -> tuple[str | None, str]:
     return out.decode('utf-8', errors='replace'), ''
 
 
+def _gated_row(project_dir: str, scene_id: str,
+               prose: str) -> tuple[dict[str, str] | None, str]:
+    """`scene_id`'s `PROSE_PATH` row when `prose` is the prose it was last
+    committed with (the same git blob), else None and why not."""
+    try:
+        row = _prose_table(project_dir).get(scene_id)
+    except (OSError, UnicodeDecodeError, ValueError) as e:
+        return None, f'{PROSE_PATH} can\'t be read ({e})'
+    if not row or not row['blob']:
+        return None, f'{PROSE_PATH} records no gated prose for it'
+    blob = _git_out(project_dir, 'hash-object', '--stdin', data=prose.encode('utf-8'))
+    if blob is None:
+        return None, 'git can\'t compare the prose with the gated one'
+    if blob.decode().strip() != row['blob']:
+        return None, 'its prose changed since its last gate'
+    return row, ''
+
+
 def blocking_read_before(project_dir: str, scene_id: str, prose: str,
                          method: str | None = None) -> tuple[bool, str]:
     """#631: whether `prose` is the prose `scene_id` was last committed with
@@ -3227,17 +3300,9 @@ def blocking_read_before(project_dir: str, scene_id: str, prose: str,
     the same prose another one can only add noise (a new reading of the
     same words), never a finding a change elsewhere made."""
     method = method or GATE_BLOCKING_METHOD
-    try:
-        row = _prose_table(project_dir).get(scene_id)
-    except (OSError, UnicodeDecodeError, ValueError) as e:
-        return False, f'{PROSE_PATH} can\'t be read ({e})'
-    if not row or not row['blob']:
-        return False, f'{PROSE_PATH} records no gated prose for it'
-    blob = _git_out(project_dir, 'hash-object', '--stdin', data=prose.encode('utf-8'))
-    if blob is None:
-        return False, 'git can\'t compare the prose with the gated one'
-    if blob.decode().strip() != row['blob']:
-        return False, 'its prose changed since its last gate'
+    row, why = _gated_row(project_dir, scene_id, prose)
+    if row is None:
+        return False, why
     if not row['blocking']:
         return False, 'its last gate had no blocking read (gated before it existed)'
     if row['blocking'] != method:
@@ -5518,6 +5583,345 @@ def _ask_questions(project_dir: str, scene_id: str, prose: str, rows: list[dict[
     log(f'  {scene_id}: questions: ' + '; '.join(got.notes))
 
 
+#: #789: the check methods whose re-check of unchanged prose asks only
+#: about the facts that changed (the question layer's asking, `gate_narrow`).
+#: `open` asks no questions, so its re-checks read the whole scene
+NARROW_METHODS = ('questions', 'tandem')
+#: #789: how a re-check read the scene (`GateResult.recheck_mode`): only the
+#: facts that changed (`gate_narrow`), the whole scene, or the whole scene
+#: with the facts last committed kept past the extractor's quote slip
+#: (`_keep_committed`)
+NARROW, WHOLE, KEPT = 'narrow', 'whole', 'kept'
+RECHECK_MODES = (NARROW, WHOLE, KEPT)
+
+
+@dataclass
+class NarrowPlan:
+    """`_narrow_plan`'s answer: what a narrow re-check reads and asks."""
+    prose: str
+    rows: list[dict[str, str]]
+    order: dict[str, int]
+    #: the changed facts upstream, as the listing names them
+    changed: list[str]
+    #: the questions for those that hold for the scene
+    questions: 'list[Question]'
+    #: the changed facts not asked, and why
+    notes: list[str]
+
+
+def _committed_unsound(project_dir: str, scene_id: str, prose: str,
+                       rows: list[dict[str, str]]) -> str:
+    """#789: why the facts committed from `scene_id`'s prose can't stand
+    for `prose` without a whole reading ('' when they can): `prose` isn't
+    the prose they were committed from (`PROSE_PATH`), none is binding, one
+    is recorded as disputed (#735: a whole reading re-reads those), or one
+    links (`supersedes`, `depends_on`) to a fact no longer in the ledger (a
+    whole reading links it again). Shared by the narrow re-check
+    (`_narrow_plan`) and the kept slip (`_keep_committed`; #789's review
+    CR-2, SF-1)."""
+    row, why = _gated_row(project_dir, scene_id, prose)
+    if row is None:
+        return why
+    mine = [r for r in rows if ledger.is_commitment(r)
+            and (r.get('scene_id') or '').strip() == scene_id]
+    if not any(r.get('status') == 'binding' for r in mine):
+        return 'no facts are committed from its prose'
+    if any(r.get('status') == 'pending' for r in mine):
+        return 'it has facts recorded as disputed, which a whole reading reads again'
+    known = {r['id'] for r in rows}
+    gone = sorted({ref for r in mine if r.get('status') == 'binding'
+                   for col in ('supersedes', 'depends_on')
+                   for ref in ledger._split(r.get(col, '')) if ref not in known})
+    if gone:
+        return (f'its facts link to {len(gone)} fact(s) no longer in the ledger '
+                f'({", ".join(gone[:5])}), which a whole reading links again')
+    return ''
+
+
+def _narrow_plan(project_dir: str, scene_id: str) -> tuple[NarrowPlan | None, str]:
+    """#789: what a re-check of `scene_id` asks when it can ask only about
+    the facts that changed upstream, or None and why it reads the whole
+    scene. It can when the check method asks questions (`NARROW_METHODS`),
+    the scene's listing names the facts that changed (`changed_ids`), the
+    facts committed from its prose stand for it (`_committed_unsound`: the
+    same prose, binding facts, none disputed, no link to a fact gone), it
+    has no contradiction recorded in `BLOCKED_PATH` (a whole reading's
+    stop, not yet accepted: #789's review SF-2), no changed fact is a state
+    that now ends before it (a whole reading reads its own end of it again:
+    #789's review CR-1), and the changed facts that hold for it fit in one
+    scene's questions (`questions.MAX_QUESTIONS`)."""
+    from storyforge import questions
+    from storyforge.illustrations import read_scene_raw
+    if GATE_CHECK_METHOD not in NARROW_METHODS:
+        return None, f'the check method is {GATE_CHECK_METHOD}, which asks no questions'
+    try:
+        ids = changed_ids(pending(project_dir).get(scene_id))
+        stopped = blocked(project_dir).get(scene_id)
+    except GateError as e:
+        return None, str(e)
+    if ids is None:
+        return None, ('its listing does not name the facts that changed (listed before #789, '
+                      'for a rejected fact, or beside a change it does not name)')
+    if stopped:
+        return None, (f'it has {len(stopped)} contradiction(s) recorded in {BLOCKED_PATH} from '
+                      f'an earlier check, not accepted, which only a whole reading clears')
+    try:   # the exact bytes the gate reads and `PROSE_PATH` records
+        prose = read_scene_raw(project_dir, scene_id)
+    except (OSError, UnicodeDecodeError) as e:
+        return None, f'its prose can\'t be read ({e})'
+    if prose is None:
+        return None, 'it has no scene file'
+    try:
+        rows = ledger.load(project_dir)
+        order = ledger.scene_order(project_dir)
+    except (ledger.LedgerError, ValueError, OSError) as e:
+        return None, str(e)
+    why = _committed_unsound(project_dir, scene_id, prose, rows)
+    if why:
+        return None, why
+    by_id = {r['id']: r for r in rows}
+    ended = [i for i in ids if (by_id.get(i) or {}).get('status') == 'binding'
+             and (by_id[i].get('mutable') or '') == 'state'
+             and (end := (by_id[i].get('resolves') or '').strip()) in order
+             and scene_id in order and order[end] < order[scene_id]]
+    if ended:
+        return None, (f'{len(ended)} changed state(s) now end before it ({", ".join(ended)}), '
+                      f'which a whole reading reads its facts against again')
+    try:
+        asks, notes = _changed_questions(project_dir, scene_id, rows, order, ids)
+    except (OSError, UnicodeDecodeError, ValueError) as e:
+        return None, f'the changed facts could not be put as questions ({e})'
+    if len(asks) > questions.MAX_QUESTIONS:
+        return None, (f'{len(asks)} changed facts hold for it, past the '
+                      f'{questions.MAX_QUESTIONS} questions a scene gets')
+    return NarrowPlan(prose, rows, order, ids, asks, notes), ''
+
+
+def _changed_questions(project_dir: str, scene_id: str, rows: list[dict[str, str]],
+                       order: dict[str, int], ids: list[str]
+                       ) -> 'tuple[list[Question], list[str]]':
+    """#789: the questions for each of `ids` that holds for `scene_id` as
+    the question layer selects a fact (`questions.facts_to_ask`: binding,
+    of an asked type, not the scene's own, in force entering it, not left
+    to the typed checks, not the time at its own scene), whoever is in the
+    scene (the scene was listed because its facts depend on it), and a
+    note for each kind not asked."""
+    from storyforge import questions
+    from storyforge.elaborate import _read_csv
+    from storyforge.enrich import load_alias_map
+    ref = os.path.join(project_dir, 'reference')
+    chars = load_alias_map(os.path.join(ref, 'characters.csv'))
+    places = load_alias_map(os.path.join(ref, 'locations.csv'))
+    names = {}   # as `questions.check_questions` names a subject
+    for reg in ('characters.csv', 'locations.csv'):
+        for r in _read_csv(os.path.join(ref, reg)):
+            rid = (r.get('id') or '').strip()
+            if rid:
+                names[questions._norm(rid)] = (r.get('name') or rid).strip()
+    wanted = set(ids)
+    picked = questions.facts_to_ask(rows, scene_id, order, set(), chars=chars, places=places)
+    by_id = {r['id']: r for r in rows}
+    holding = ([r for r in picked.facts if r['id'] in wanted]
+               + [by_id[i] for i in picked.no_subject if i in wanted])
+    asked = {r['id'] for r in holding}
+    gone = [i for i in ids if (by_id.get(i) or {}).get('status') != 'binding']
+    bound = [i for i in picked.scene_bound if i in wanted]
+    other = [i for i in ids if i not in asked and i not in gone and i not in bound]
+    notes = []
+    if gone:
+        notes.append(f'{len(gone)} changed fact(s) no longer binding in the ledger, so nothing '
+                     f'to contradict: not asked: {", ".join(gone)}')
+    if bound:
+        notes.append(f'{len(bound)} changed timeline fact(s), the time at their own scene: '
+                     f'not asked: {", ".join(bound)}')
+    if other:
+        notes.append(f'{len(other)} changed fact(s) not asked and not checked here (its own, '
+                     f'superseded, not in force entering it, of a type the questions don\'t '
+                     f'ask, or left to the typed checks, which a narrow re-check doesn\'t run): '
+                     f'{", ".join(other)}')
+    asks = [questions.question_for(
+        r, names.get(questions._lookup((r.get('subject') or '').strip(), chars, places),
+                     (r.get('subject') or '').strip()), order) for r in holding]
+    return asks, notes
+
+
+def gate_narrow(project_dir: str, scene_id: str, plan: NarrowPlan, *, log_dir: str,
+                command: str = 'recheck') -> GateResult:
+    """`_gate_narrow`, its model calls written to the cost ledger as `gate`
+    rows for the scene (F-151)."""
+    from storyforge import api
+    with api.metered() as meter:
+        try:
+            return _gate_narrow(project_dir, scene_id, plan, log_dir=log_dir, command=command)
+        finally:
+            _log_spend(meter, project_dir, 'gate', scene_id)
+
+
+def _gate_narrow(project_dir: str, scene_id: str, plan: NarrowPlan, *, log_dir: str,
+                 command: str) -> GateResult:
+    """#789 (*Wrath Like Smoke*, 2026-11-27: four scenes that passed failed on
+    unchanged prose, on fresh findings about nothing that changed, re-checked
+    because another scene's fact about Agamemnon changed; $16.76 of re-gating
+    for $5 of edits): a re-check of prose unchanged since the scene last
+    committed asks the question layer only about the facts whose change
+    listed it (`plan.questions`). Nothing is extracted, so nothing is
+    committed or listed: its facts stay as committed (no extractor slip can
+    stop it), and its other findings, blocking read, advisory and reported
+    rows stand as of the gate that committed the prose. A finding goes
+    through `_classify` (an accepted one, or one already reported, doesn't
+    block) and the source check, as a whole reading's would. A pass takes
+    the scene off `PENDING_PATH` and clears its `BLOCKED_PATH` rows; a stop
+    records its contradictions there, for `check --accept`, and the caller
+    lists it as it lists any failed re-check. No question to ask (every
+    changed fact is gone, or doesn't hold for the scene) passes with no
+    call, and the notes say why each wasn't asked.
+
+    A contradiction the source backs this scene on (`source_backed`) needs a
+    commit: the earlier scene's fact is superseded and that scene listed to
+    fix toward the source (`_after_commit`). So a run with one writes
+    nothing, and the caller reads the whole scene instead (#789's review
+    TD-1).
+
+    Raises:
+        GateError: the questions could not be asked, or a file can't be read.
+    """
+    from storyforge import questions
+    from storyforge.common import log, select_model
+    from storyforge.extract import COMMITMENT_PROBLEMS
+    result = GateResult(scene_id, problems={k: [] for k in COMMITMENT_PROBLEMS + ('rejected',)})
+    result.recheck_mode = NARROW
+    result.check = CheckResult(scene_id)
+    try:
+        already = reported(project_dir).get(scene_id, [])
+    except GateError as e:
+        raise GateError(f'{scene_id}: {e}') from e
+    asked = [q.fact_id for q in plan.questions]
+    if plan.questions:
+        try:
+            got = questions.ask_questions(
+                scene_id, plan.prose, plan.questions, model=questions.resolve_model(None),
+                log_file=os.path.join(log_dir, f'gate-questions-{scene_id}.json'))
+        except questions.QuestionError as e:
+            raise GateError(str(e)) from e
+        for f in got.findings + got.unverified:
+            f.checker = QUESTIONS if GATE_CHECK_METHOD == 'tandem' else ''
+        result.check.findings += got.findings
+        result.check.unverified += got.unverified
+        result.asked_fact_ids = list(dict.fromkeys(got.asked_fact_ids))
+        result.question_notes = list(got.notes) + plan.notes
+    else:
+        result.question_notes = ['nothing to ask: none of the changed facts holds for it'] \
+            + plan.notes
+    result.recheck_note = (
+        f'its prose is unchanged since its last gate, so only the facts that changed upstream '
+        f'were asked about ({len(asked)} of {len(plan.changed)} hold for it'
+        + (f': {", ".join(asked)}' if asked else '') + '); nothing was extracted, its facts '
+        f'stay as committed, and its other findings stand as of that gate')
+    log(f'  {scene_id}: {result.recheck_note}')
+    log(f'  {scene_id}: questions: ' + '; '.join(result.question_notes))
+    _classify(result, project_dir, own_snapshot(project_dir, scene_id), already,
+              prose=plan.prose, rows=plan.rows)
+    _apply_source(result, project_dir, scene_id, plan.prose, plan.order, log_dir,
+                  select_model('evaluation'))
+    if result.source_backed:
+        return result   # the caller reads the whole scene; nothing written
+    try:
+        if result.passed:
+            record_blocked(project_dir, scene_id, command, [])
+            clear_pending(project_dir, scene_id)
+        else:
+            record_blocked(project_dir, scene_id, command,
+                           [f for f in result.findings if f.kind == 'contradiction'],
+                           prose=plan.prose)
+    except (GateError, OSError) as e:
+        log(f'WARNING: {scene_id}: {BLOCKED_PATH} or {PENDING_PATH} could not be updated '
+            f'({e}); ' + (f'remove {scene_id}\'s rows by hand' if result.passed else
+                          'its contradictions can\'t be accepted until a check records them'))
+    return result
+
+
+def _keep_why_not(project_dir: str, result: GateResult) -> str:
+    """#789: why a whole re-reading stopped by the extractor's slips can't
+    keep the facts last committed (`_keep_committed`), '' when it can: only
+    a quote slip (a misquote, no quote) is kept past (#789's review CR-2,
+    SF-1: a link to nothing is often the upstream change's, and the facts
+    making it must be read again), the committed facts must stand for the
+    prose (`_committed_unsound`), and nothing the source check found may
+    need a commit (a contradiction it backs this scene on, a fact it
+    contradicts: #789's review TD-1)."""
+    slips = _only_extractor_slips(result)
+    if not slips:
+        return 'not stopped by the extractor\'s slips alone'
+    if any(result.problems.get(k) for k in _EXTRACTOR_SLIPS if k not in _QUOTE_SLIPS):
+        return 'a link the extractor made to nothing, which a reading again links afresh'
+    if result._ctx is None:
+        return 'the run kept no record of the prose it read'
+    try:
+        rows = ledger.load(project_dir)
+    except ledger.LedgerError as e:
+        return str(e)
+    why = _committed_unsound(project_dir, result.scene_id, result._ctx.prose, rows)
+    if why:
+        return why
+    if result.source_backed or result.source_departs:
+        return 'the source check found what only a commit applies'
+    return ''
+
+
+def _keep_committed(project_dir: str, result: GateResult, command: str) -> None:
+    """#789: a whole re-reading of prose unchanged since the scene last
+    committed, stopped by the extractor's quote slips alone (`_keep_why_not`
+    says when), keeps the facts committed from that prose: nothing of this
+    reading is committed (the links it would apply, and its reported
+    extraction problems, go with it), the slips are `slips_kept` and said in
+    `recheck_note` (after why the scene was read whole), and the scene
+    passes, taken off `PENDING_PATH`, its `BLOCKED_PATH` rows cleared (this
+    reading found no contradiction). A slip is the gate's own
+    extraction's, which no prose edit repairs, and this prose's facts were
+    read and committed once already. No second reading is made (#620's
+    re-extraction, which a changed prose still gets). What the check found
+    already in the book is recorded as on a commit (`record_reported`)."""
+    from storyforge.common import log
+    slips = _only_extractor_slips(result)
+    result.slips_kept = slips
+    result.recheck_mode = KEPT
+    for kind in _EXTRACTOR_SLIPS + REPORTED:
+        result.problems[kind] = []
+    result.proposed, result.claims, result.ends = [], [], []
+    kept = (f'the extractor misquoted reading prose unchanged since its last gate '
+            f'({"; ".join(slips)}): the facts committed from this prose then are kept, and the '
+            f'scene is not stopped for its own extraction\'s slip')
+    result.recheck_note = f'{result.recheck_note}; then {kept}' if result.recheck_note else kept
+    log(f'  {result.scene_id}: {kept}')
+    try:
+        record_reported(project_dir, result.scene_id, command, result.inherited,
+                        prose=result._ctx.prose, keep_blocking=result.blocking_skipped)
+        record_blocked(project_dir, result.scene_id, command, [])
+        clear_pending(project_dir, result.scene_id)
+    except (GateError, OSError) as e:
+        log(f'WARNING: {result.scene_id} kept its facts, but {REPORTED_PATH}, {BLOCKED_PATH} '
+            f'or {PENDING_PATH} could not be updated ({e}); remove its rows from the last '
+            f'two by hand')
+
+
+def _whole_failed(project_dir: str, scene_id: str) -> None:
+    """#789's review SF-2: a whole reading of a re-check that didn't pass
+    takes the `[changed: ...]` tag off the scene's listing, so the next
+    re-check reads it whole too: a narrow pass would clear a stop it never
+    read (a halt, an unverified finding, a contradiction)."""
+    try:
+        rows = pending(project_dir)
+        row = rows.get(scene_id)
+        if row and _CHANGED_TAG.search(row['reason']):
+            row['reason'] = drop_changed_tag(row['reason'])
+            _write_pending(project_dir, rows)
+    except (GateError, OSError) as e:
+        from storyforge.common import log
+        log(f'WARNING: {scene_id}: {PENDING_PATH} could not be updated ({e}); take the '
+            f'[changed: ...] tag off its row by hand, or its next re-check asks only about '
+            f'what changed')
+
+
 def gate_unchanged(project_dir: str, scene_id: str, *, command: str, log_dir: str,
                    introduced_by: str | None = None, extract_model: str | None = None,
                    check_model: str | None = None,
@@ -5546,23 +5950,65 @@ def gate_unchanged(project_dir: str, scene_id: str, *, command: str, log_dir: st
     ledger or a reference file still blocks (#480's review: that is what a
     re-check is for).
 
+    #789: a re-check of prose unchanged since the scene last committed,
+    listed for facts that changed upstream (`changed_ids`), asks only about
+    those facts (`gate_narrow`), with no extraction, and its other findings
+    stand as of that gate; when that can't be done (`_narrow_plan` says
+    why), or the source backs the scene against a changed fact (only a
+    commit applies that), the whole scene is read as before, said in the
+    log and `recheck_note`. A whole reading of unchanged prose that only the
+    extractor's quote slips stop keeps the facts last committed from it
+    (`_keep_committed`) instead of reading it again. A whole reading of a
+    re-check that doesn't pass takes the tag off its listing
+    (`_whole_failed`).
+
     Raises:
         GateError: from the first run.
         Exception: anything else, from either run (a bug, not the extractor).
     """
+    full = ''
+    if command == 'recheck':
+        from storyforge.common import log
+        # #789: unchanged prose re-listed for an upstream change is asked
+        # only about what changed
+        plan, why = _narrow_plan(project_dir, scene_id)
+        if plan is not None:
+            narrow = gate_narrow(project_dir, scene_id, plan, log_dir=log_dir)
+            if not narrow.source_backed:
+                return narrow, None
+            why = ('the source backs it against a changed fact, which only a commit applies '
+                   '(the earlier fact superseded, that scene listed to fix toward the source)')
+        full = f'the whole scene read again, not only the facts that changed: {why}'
+        log(f'  {scene_id}: {full}')
     before = own_snapshot(project_dir, scene_id) if command == 'recheck' else None
     result = gate_scene(project_dir, scene_id, command=command, log_dir=log_dir,
                         extract_model=extract_model, check_model=check_model,
                         introduced_by=introduced_by, before=before)
+    if command == 'recheck':
+        result.recheck_mode, result.recheck_note = WHOLE, full
     if not _only_extractor_slips(result):
+        if command == 'recheck' and not result.passed:
+            _whole_failed(project_dir, scene_id)
+        return result, None
+    if command == 'recheck' and not _keep_why_not(project_dir, result):
+        # #789: the extractor's quote slip on prose already read and
+        # committed keeps the facts read from it then, with no second reading
+        _keep_committed(project_dir, result, command)
         return result, None
     if afford is not None and not afford():
+        if command == 'recheck':
+            _whole_failed(project_dir, scene_id)
         return result, Reextraction.of(result, error='not run: it would pass the cost '
                                                      'threshold')
     result, _, reextraction = _reextract(
         project_dir, scene_id, command, None, result, log_dir,
         extract_model=extract_model, check_model=check_model, before=before,
         fallback_dir=log_dir, introduced_by=introduced_by, catch_all=False)
+    if command == 'recheck':
+        # #789's review CR-3: the run kept is the reading again's
+        result.recheck_mode, result.recheck_note = WHOLE, full
+        if not result.passed:
+            _whole_failed(project_dir, scene_id)
     return result, reextraction
 
 
@@ -5831,6 +6277,8 @@ def report_lines(result: GateResult) -> list[str]:
                      + '; '.join(f'{_one_line(st)} ({_one_line(why)})'
                                  for st, why in result.dropped[:20])
                      + (' ...' if len(result.dropped) > 20 else ''))
+    if result.recheck_note:
+        lines.append(f'NOTE (re-check): {_one_line(result.recheck_note)}')
     if result.blocking_note:
         lines.append(f'NOTE (re-check): {result.blocking_note}')
     if result.stage_notes:
@@ -5923,8 +6371,72 @@ def mark_pending(project_dir: str, scene_id: str, command: str, reason: str) -> 
         command = REVISE_REJECTED
         reason = re.sub(r'\s*\[rejected: [^\]]*\]', '', reason) \
             + f' [rejected: {";".join(dict.fromkeys(ids))}]'
+    # #789: a re-check listing keeps the facts it names as changed while it
+    # stays a re-check (failed, accepted, re-run); any other listing drops
+    # them. A tag already in `reason` is the caller's own
+    changed = changed_ids(old)
+    if (changed and command in (RECHECK, RECHECK_FAILED)
+            and not _CHANGED_TAG.search(reason)):
+        reason = f'{reason} {_changed_tag(changed)}'
     rows[scene_id] = {'scene_id': scene_id, 'command': command, 'reason': csv_safe(reason)}
     _write_pending(project_dir, rows)
+
+
+#: #789: the tag a re-check listing's reason carries naming the facts whose
+#: change listed it (`[changed: id;id]`), so a re-check of unchanged prose
+#: asks only about them (`gate_narrow`). A listing without it (one made
+#: before #789, or for a rejected fact) gets a full gate
+_CHANGED_TAG = re.compile(r'\s*\[changed: ([^\]]*)\]')
+
+
+def _changed_tag(ids) -> str:
+    return f'[changed: {";".join(dict.fromkeys(ids))}]'
+
+
+def drop_changed_tag(reason: str) -> str:
+    """`reason` without its `[changed: ...]` tag (#789)."""
+    return _CHANGED_TAG.sub('', reason)
+
+
+def changed_ids(row: dict[str, str] | None) -> list[str] | None:
+    """#789: the fact ids a `RECHECK` / `RECHECK_FAILED` listing names as
+    changed upstream (`[changed: ...]` in its reason), or None when it names
+    none: then which facts changed isn't known, and the re-check reads the
+    whole scene."""
+    if not row or row.get('command') not in (RECHECK, RECHECK_FAILED):
+        return None
+    groups = _CHANGED_TAG.findall(row.get('reason', ''))
+    ids = [i.strip() for g in groups for i in g.split(';') if i.strip()]
+    return list(dict.fromkeys(ids)) or None
+
+
+def mark_recheck(project_dir: str, scene_id: str, reason: str,
+                 changed: list[str] | None) -> bool:
+    """#789: list `scene_id` for a re-check because the facts `changed`
+    changed (None or empty: what changed can't be named, so the re-check
+    reads the whole scene). A scene not waiting is listed `RECHECK`, its
+    reason tagged with `changed`. One already listed for a re-check
+    (`RECHECK`, `RECHECK_FAILED`) keeps its command and reason: its tag
+    gains `changed`, or loses the tag when `changed` names nothing (a full
+    gate). A re-check listing with no tag keeps none: what listed it isn't
+    named, so a narrower re-check could miss it. A scene waiting for
+    anything else stays as it is (it gets a full gate). Returns whether the
+    scene was newly listed."""
+    from storyforge.common import csv_safe
+    rows = pending(project_dir)
+    old = rows.get(scene_id)
+    if old is None:
+        mark_pending(project_dir, scene_id, RECHECK,
+                     reason + (f' {_changed_tag(changed)}' if changed else ''))
+        return True
+    had = changed_ids(old)
+    if had is None:
+        return False
+    bare = _CHANGED_TAG.sub('', old['reason'])
+    old['reason'] = csv_safe(f'{bare} {_changed_tag(had + list(changed))}' if changed
+                             else bare)
+    _write_pending(project_dir, rows)
+    return False
 
 
 def rejected_ids(row: dict[str, str] | None) -> list[str]:
@@ -6485,20 +6997,23 @@ def _list_for_force(project_dir: str, scene_id: str, rows: list[dict[str, str]],
     facts depend on `ids` (facts of `scene_id` that came into force, and the
     states they end), plus `moved` (scenes whose end of a state moved here):
     they were gated while the facts were held. A scene already waiting
-    stays as it is. Returns the scenes listed."""
+    stays as it is, except that a re-check listing adds `ids` to the facts
+    it names as changed (`mark_recheck`, #789); a scene in `moved` is read
+    whole (#789's review CR-1: it reads its own ending again). Returns the
+    scenes listed."""
     names, _ = ledger.subject_names(project_dir)
     found = ledger.dependents(rows, ids, order, names=names, narrow=True)
     later = sorted({s for s in list(found.scenes) + list(moved)
                     if s in order and order[s] > order.get(scene_id, -1)}, key=order.get)
     gone = _gone_scenes(project_dir)
     scenes = [s for s in later if s not in gone and _has_prose(project_dir, s)]
-    waiting = pending(project_dir)
     for s in scenes:
-        if s not in waiting:
-            why = found.why.get(s) or 'an end moved here from it'
-            mark_pending(project_dir, s, RECHECK,
-                         f're-check: {len(ids)} fact(s) of {scene_id} recorded as disputed came '
-                         f'into force (`check --accept`) ({why})')
+        # one waiting stays as it is, a re-check adding these facts (#789)
+        why = found.why.get(s) or 'an end moved here from it'
+        mark_recheck(project_dir, s,
+                     f're-check: {len(ids)} fact(s) of {scene_id} recorded as disputed came '
+                     f'into force (`check --accept`) ({why})',
+                     None if s in moved else list(ids))
     return scenes
 
 
@@ -6711,6 +7226,11 @@ def recheck_pending(project_dir: str, *, log_dir: str, skip: set[str] | frozense
         # #622's review (SF-H2): what a re-check applied and reported (a
         # moved end, an id read without its prefix) reaches the caller's log
         run.notes += [f'{sid}: {line}' for line in reread_lines(result) + applied_lines(result)]
+        # #789: a re-check that asked only about what changed, or kept its
+        # facts past the extractor's slip (a whole reading's why is logged
+        # and in its report lines)
+        if result.recheck_mode in (NARROW, KEPT):
+            run.notes.append(f'{sid}: NOTE (re-check): {_one_line(result.recheck_note)}')
 
 
 def _writer(project_dir: str, scene_id: str) -> str:

@@ -379,7 +379,8 @@ def _list_rejected(project_dir: str, recheck: dict[str, dict]) -> None:
     """Write what `_reject_recheck` found into working/gate-pending.csv: each
     scene to revise as `gate.REVISE_REJECTED` (blocks drafting past it), each
     scene to re-check now as `gate.RECHECK` (one already listed keeps its
-    row). A scene to revise that was already listed becomes a revise row,
+    row, but reads the whole scene: #789, a rejection names no fact to ask
+    about). A scene to revise that was already listed becomes a revise row,
     keeping its reason."""
     from storyforge import gate
     for fid, info in recheck.items():
@@ -387,9 +388,9 @@ def _list_rejected(project_dir: str, recheck: dict[str, dict]) -> None:
         if info['revise']:
             # merged into any row already there (mark_pending keeps the ids)
             row = waiting.get(info['scene'])
-            why = row['reason'] if row else 'revise its prose: it states a rejected fact'
+            why = (gate.drop_changed_tag(row['reason']) if row
+                   else 'revise its prose: it states a rejected fact')
             gate.mark_pending(project_dir, info['scene'], gate.REVISE_REJECTED,
                               f'{why} [rejected: {fid}]')
         for sid in info['recheck']:
-            if sid not in waiting:
-                gate.mark_pending(project_dir, sid, gate.RECHECK, f're-check: {fid} rejected')
+            gate.mark_recheck(project_dir, sid, f're-check: {fid} rejected', None)
