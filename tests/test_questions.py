@@ -515,6 +515,152 @@ class TestQuestionFor:
             Q('f', '').code
 
 
+#: E4 run 2 (#784 recordings): the registry fact `pewter-town`'s extraction
+#: disputed, and the scenes' days
+CLAIRE = row('claire-renaud', 'knowledge', subject='claire-renaud', scene='missing-persons',
+             statement='The captive woman is Claire Renaud, a 34-year-old ER nurse from Bay '
+                       'Area Hospital in Coos Bay, reported missing nine days ago by her '
+                       'sister Marie Renaud')
+E4_ORDER = {'missing-persons': 0, 'pewter-town': 1}
+E4_DAYS = {'missing-persons': 1, 'pewter-town': 2}
+
+
+class TestElapsedCounts:
+    """#796: an elapsed count in a fact runs from its own scene's day."""
+
+    @pytest.mark.parametrize('statement, phrase', [
+        (CLAIRE['statement'], 'nine days ago'),
+        ('A week ago she left the coast', 'a week ago'),
+        ('Claire has been missing for nine days', 'has been missing for nine days'),
+        ('In the past two weeks it rained every night', 'in the past two weeks'),
+        ('It is ten years since the mill burned', 'ten years since'),
+        # #797's review SF-1: common phrasings
+        ('Missing persons report ten days old', 'ten days old'),
+        ('Claire, missing for nine days, is held in a shed', 'missing for nine days'),
+        ('Claire has been dead nine days', 'has been dead nine days'),
+        ('It has been 9 days since the fire', 'has been 9 days'),
+        ("Hank hasn't slept in three days", "hasn't slept in three days"),
+        # T-2: the other forms
+        ("She's been awake for two days", "'s been awake for two days"),
+        ('It is two weeks before now', 'two weeks before now'),
+        ('Two years before this she left', 'two years before this'),
+        ('Hank has been sober for the last three months',
+         'has been sober for the last three months'),
+        ('It rained over the past two weeks', 'over the past two weeks'),
+        ('During the past two days she ate nothing', 'during the past two days'),
+    ])
+    def test_a_count_from_the_scenes_day(self, statement, phrase):
+        assert questions.elapsed_count(statement) == phrase
+
+    @pytest.mark.parametrize('statement', [
+        'She came back three days later',           # counts from another event
+        'The wedding was two days before the fire',
+        'Claire is a 34-year-old nurse', 'Claire is 34 years old',   # an age
+        'The hearing is on Thursday', 'Hank went back to work on Monday',
+        'She has been a nurse since she was twenty',
+        # #797's review CR-1: an ended span, or one from another event
+        'He had been married for six years before she died',
+        'She had been there for two days when the storm came',
+        'She had been a nurse for twelve years before the fire',
+        'He has been gone for two days when she arrives',
+        'Hank stopped drinking three months earlier',
+        'Two weeks later he has been there for three days',
+        'Claire was missing for nine days',
+        # a future, counted forward
+        'Hank has two weeks to live', 'She has a meeting in three days',
+        'She has a hearing within two weeks',
+    ])
+    def test_not_a_count_from_the_scenes_day(self, statement):
+        assert questions.elapsed_count(statement) == ''
+
+    def test_the_question_gives_the_days_between(self):
+        """The acceptance case: "nine days ago" on day 1 is "ten days" on
+        day 2, so the question says to add one day; "three days old" is
+        still a contradiction, since the same note gives ten."""
+        q = questions.dispute_question(
+            Dispute('claire-renaud', CLAIRE['statement'],
+                    'Missing persons report ten days old and filed as a woman who might '
+                    'need a break.'),
+            CLAIRE, 'Claire Renaud', asked_in='pewter-town', days=E4_DAYS, order=E4_ORDER)
+        assert q.text.endswith(
+            'The fact\'s "nine days ago" counts from missing-persons, on story day 1; this '
+            'scene is on day 2, 1 day later: add 1 day before comparing a count this scene '
+            'gives with it.')
+        plain = questions.question_for(CLAIRE, 'Claire Renaud', E4_ORDER,
+                                       asked_in='pewter-town', days=E4_DAYS)
+        assert plain.text.endswith('add 1 day before comparing a count this scene gives '
+                                   'with it.')
+
+    def test_an_earlier_scene_or_the_same_day(self):
+        days = {'missing-persons': 4, 'pewter-town': 2}
+        q = questions.question_for(CLAIRE, 'Claire', E4_ORDER, asked_in='pewter-town',
+                                   days=days)
+        assert 'on day 2, 2 days earlier: take off 2 days before comparing' in q.text
+        q = questions.question_for(CLAIRE, 'Claire', E4_ORDER, asked_in='pewter-town',
+                                   days={'missing-persons': 2, 'pewter-town': 2})
+        assert q.text.endswith('the same day, so the count holds here as it stands.')
+
+    def test_with_a_day_unknown_which_comes_first(self):
+        q = questions.dispute_question(Dispute('claire-renaud', CLAIRE['statement'], 'c'),
+                                       CLAIRE, asked_in='pewter-town', days={},
+                                       order=E4_ORDER)
+        assert q.text.endswith('this scene comes after it, so a larger count here can agree '
+                               'with it, and a smaller one can\'t.')
+        q = questions.dispute_question(Dispute('claire-renaud', CLAIRE['statement'], 'c'),
+                                       CLAIRE, asked_in='pewter-town')
+        assert q.text.endswith('a count this scene gives may differ from it by that time.')
+
+    def test_nothing_added_without_a_count_a_scene_or_a_scene_asked(self):
+        bare = questions.question_for(CLAIRE, 'Claire', E4_ORDER).text
+        assert 'counts from' not in bare
+        for r in (row('f', statement='Claire is a nurse', scene='missing-persons'),
+                  {**CLAIRE, 'scene_id': ''}, {**CLAIRE, 'scene_id': 'cut-scene'}):
+            q = questions.question_for(r, 'Claire', E4_ORDER, asked_in='pewter-town',
+                                       days=E4_DAYS)
+            assert 'counts from' not in q.text
+
+    def test_selection_leaves_one_out_only_when_a_day_is_unknown(self):
+        got = facts_to_ask([CLAIRE], 'pewter-town', E4_ORDER, {'claire renaud'},
+                           registry=set(), days=E4_DAYS)
+        assert [r['id'] for r in got.facts] == ['claire-renaud'] and got.relative == []
+        got = facts_to_ask([CLAIRE], 'pewter-town', E4_ORDER, {'claire renaud'},
+                           registry=set(), days={'missing-persons': 1})
+        assert got.facts == [] and got.relative == ['claire-renaud']
+        # a fact from no scene of the book has no day to count from: asked
+        got = facts_to_ask([{**CLAIRE, 'scene_id': ''}], 'pewter-town', E4_ORDER,
+                           {'claire renaud'}, registry=set())
+        assert [r['id'] for r in got.facts] == ['claire-renaud']
+
+    def test_its_own_scenes_day_unknown_is_left_out(self):
+        # T-3: the fact's scene has no day, the asked scene has one
+        got = facts_to_ask([CLAIRE], 'pewter-town', E4_ORDER, {'claire renaud'},
+                           registry=set(), days={'pewter-town': 2})
+        assert got.facts == [] and got.relative == ['claire-renaud']
+        q = questions.question_for(CLAIRE, 'Claire', E4_ORDER, asked_in='pewter-town',
+                                   days={'pewter-town': 2})
+        assert 'the days between them aren\'t known' in q.text
+
+    def test_absent_or_no_subject_is_said_as_such_not_as_a_day_unknown(self):
+        # SF-3/CR-2: relative was filled before the presence filter
+        rows = [CLAIRE, {**CLAIRE, 'id': 'nobody', 'subject': ''}]
+        got = facts_to_ask(rows, 'pewter-town', E4_ORDER, set(),
+                           registry={'claire renaud'}, days={})
+        assert got.relative == [] and got.absent == ['claire-renaud']
+        assert got.no_subject == ['nobody']
+        # can't be placed (in no registry) and the day unknown: left out, not unplaced
+        got = facts_to_ask([CLAIRE], 'pewter-town', E4_ORDER, set(), registry=set(), days={})
+        assert got.relative == ['claire-renaud'] and got.unplaced == []
+
+    def test_a_scenes_own_time_with_a_count_is_only_scene_bound(self):
+        # T-3: never also relative
+        own = row('own', 'timeline', subject='claire-renaud', scene='missing-persons',
+                  statement='The scene takes place nine days after Claire was reported, '
+                            'two days ago')
+        got = facts_to_ask([own], 'pewter-town', E4_ORDER, {'claire renaud'},
+                           registry=set(), days={})
+        assert got.scene_bound == ['own'] and got.relative == []
+
+
 # ============================================================================
 # Asking
 # ============================================================================
@@ -1031,6 +1177,27 @@ class TestPromises:
         assert "The brief's key_actions: \"Mara slams the door\"" in asked[0]
         assert 'must:' not in asked[0]
 
+    def test_a_promised_fact_is_asked_of_its_substance_not_its_wording(self):
+        """#795: E4 run 2's `bench` (#784 recordings) was found not to set up
+        a fact the ledger sets up there (`gate.SET_UP_HERE`, blocking)
+        because it never said "explicitly"; the question now says such
+        words are the planner's emphasis."""
+        bench = questions.Promise(
+            'promised', 'partnership-explicitly-personal-and-operational', 'knowledge_out',
+            'Maren and Hank have exchanged numbers and made physical contact without pulling '
+            'away; the partnership is now explicitly personal as well as operational',
+            'Maren and Hank have exchanged numbers and made physical contact without pulling '
+            'away; the partnership is now explicitly personal as well as operational')
+        prompt = questions.build_promise_prompt('bench', 'Neither of them let go.',
+                                                [bench, P_ITEM, P_PLAN])
+        block = prompt.split('1. ', 1)[1].split('\n\n2. ')[0]
+        assert block.startswith('The brief has the scene establish: "Maren and Hank')
+        assert block.endswith('Does this scene establish it? ' + questions.SUBSTANCE)
+        assert '"explicitly"' in questions.SUBSTANCE and 'not the wording' in questions.SUBSTANCE
+        # only the promised fact's question: a brief item and a planned fact
+        # are not set up here, and are asked as before
+        assert prompt.count(questions.SUBSTANCE) == 1
+
     def test_two_noes_break_a_promise(self):
         r, _ = self._ask([P_ITEM, P_FACT, P_PLAN],
                          lambda a, n: [ans(i, 'no', why='left out') for i in range(1, n + 1)])
@@ -1240,6 +1407,52 @@ class TestCheckQuestions:
         assert 'tessa-awake-two-days' not in r.asked_fact_ids
         assert any(n.startswith('1 timeline fact(s) of other scenes')
                    and n.endswith('not asked: tessa-awake-two-days') for n in r.notes)
+
+    def _day(self, project_dir, scene, day):
+        from storyforge.elaborate import _read_csv, _write_csv
+        path = os.path.join(project_dir, 'reference', 'scenes.csv')
+        scenes = _read_csv(path)
+        for sc in scenes:
+            if sc['id'] == scene:
+                sc['timeline_day'] = day
+        _write_csv(path, scenes, list(scenes[0].keys()))
+
+    def test_an_elapsed_count_is_asked_with_the_days_between(self, project_dir):
+        # #796: missing-persons' "nine days ago", asked of pewter-town a day
+        # later as if it were that scene's count
+        self._day(project_dir, SCENE, '2')
+        kind = 'Tessa has been kind to Dorren for three weeks'
+        rows = _add_rows(project_dir, {**TESSA_KIND, 'statement': kind},
+                         {**TESSA_KIND, 'id': 'tessa-left',
+                          'statement': 'Tessa left the guild nine days ago'})
+        d = Dispute('tessa-kind', kind, 'claim')
+        r, asked = self._check(project_dir, rows, [Record('at', 'Tessa', '')], [d])
+        assert 'tessa-left' in r.asked_fact_ids
+        assert ('The fact\'s "nine days ago" counts from act1-sc01, on story day 1; this '
+                'scene is on day 2, 1 day later: add 1 day before comparing' in asked[0])
+        # the dispute's question says so too
+        assert '"has been kind to dorren for three weeks" counts from act1-sc01' in asked[0]
+
+    def test_an_elapsed_count_with_no_day_is_not_asked_and_said(self, project_dir):
+        self._day(project_dir, SCENE, '')
+        d = Dispute('tessa-kind', 'Tessa has been kind for three weeks', 'claim')
+        rows = _add_rows(project_dir, {**TESSA_KIND, 'statement': d.statement},
+                         {**TESSA_KIND, 'id': 'tessa-left',
+                          'statement': 'Tessa left the guild nine days ago'})
+        r, asked = self._check(project_dir, rows, [Record('at', 'Tessa', '')], [d])
+        assert 'tessa-left' not in r.asked_fact_ids
+        assert any(n.startswith('1 fact(s) of other scenes with an elapsed count')
+                   and n.endswith('not asked: tessa-left') for n in r.notes)
+        # SF-3/CR-2: the note names at most SCENE_BOUND_NAMED
+        many = [{**TESSA_KIND, 'id': f'left-{n:02}',
+                 'statement': f'Tessa left guild {n} nine days ago'} for n in range(12)]
+        r, _ = self._check(project_dir, _add_rows(project_dir, *many),
+                           [Record('at', 'Tessa', '')])
+        note = next(n for n in r.notes if 'with an elapsed count' in n)
+        # the two facts above, then these twelve
+        assert note.startswith('14 fact(s)') and note.endswith('left-07 and 4 more')
+        # a dispute must be ruled: asked, with which scene comes first
+        assert 'this scene comes after it, so a larger count here can agree' in asked[0]
 
     def test_a_stale_state_trait_past_the_cap_is_named(self, project_dir, monkeypatch):
         from storyforge.elaborate import _read_csv, _write_csv

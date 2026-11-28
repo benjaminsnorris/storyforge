@@ -2271,18 +2271,18 @@
           "threshold": 0
         },
         {
-          "actual": 4,
+          "actual": 5,
           "name": "split",
           "op": "==",
           "passed": true,
-          "threshold": 4
+          "threshold": 5
         },
         {
-          "actual": 2,
+          "actual": 3,
           "name": "tie_found",
           "op": "==",
           "passed": true,
-          "threshold": 2
+          "threshold": 3
         },
         {
           "actual": 0,
@@ -2317,8 +2317,8 @@
         "recall_any": 0.8824,
         "recall_selected": 0.8824,
         "selection_lost": 1,
-        "split": 4,
-        "tie_found": 2,
+        "split": 5,
+        "tie_found": 3,
         "variants": 38,
         "yes_questions": 17
       },
