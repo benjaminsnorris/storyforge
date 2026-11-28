@@ -5611,12 +5611,13 @@ def _narrow_plan(project_dir: str, scene_id: str) -> tuple[NarrowPlan | None, st
     if ids is None:
         return None, ('its listing does not name the facts that changed (listed before #789, '
                       'for a rejected fact, or beside a change it does not name)')
-    try:
-        with open(os.path.join(project_dir, 'scenes', f'{scene_id}.md'),
-                  encoding='utf-8') as f:
-            prose = f.read()
+    from storyforge.illustrations import read_scene_raw
+    try:   # the exact bytes the gate reads and `PROSE_PATH` records
+        prose = read_scene_raw(project_dir, scene_id)
     except (OSError, UnicodeDecodeError) as e:
         return None, f'its prose can\'t be read ({e})'
+    if prose is None:
+        return None, 'it has no scene file'
     row, why = _gated_row(project_dir, scene_id, prose)
     if row is None:
         return None, why
@@ -7101,8 +7102,10 @@ def recheck_pending(project_dir: str, *, log_dir: str, skip: set[str] | frozense
         # #622's review (SF-H2): what a re-check applied and reported (a
         # moved end, an id read without its prefix) reaches the caller's log
         run.notes += [f'{sid}: {line}' for line in reread_lines(result) + applied_lines(result)]
-        # #789: whether it asked only about what changed, or why it read it all
-        if result.recheck_note:
+        # #789: a re-check that asked only about what changed, or kept its
+        # facts past the extractor's slip (a whole reading's why is logged
+        # and in its report lines)
+        if result.narrow or result.slips_kept:
             run.notes.append(f'{sid}: NOTE (re-check): {_one_line(result.recheck_note)}')
 
 

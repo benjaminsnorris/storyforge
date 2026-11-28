@@ -103,6 +103,8 @@ class TestNarrowRecheck:
                           'established_quote': DIVIDERS}]   # an open reading would find it
         run = book.recheck(project_dir, tmp_path)
         assert run.passed == [SCENE] and not run.failed
+        assert any(n.startswith(f'{SCENE}: NOTE (re-check): its prose is unchanged')
+                   for n in run.notes)
         assert book.extractions == 0 and book.blocking_calls == []
         # two askings of one question: the changed fact's, nothing else
         assert len(book.question_prompts) == 2
