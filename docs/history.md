@@ -1288,3 +1288,15 @@ Excluding `governor-026` from E8 (PR #792) left its four run items in the privat
 - **`gate-set`** (replayed, no calls): recall 0.5435 → 0.5227, false alarms 6 → 4. governor-026's 2 positives were caught and its 2 controls were false alarms, which fits its pre-pass book already carrying the wrong floor.
 - **`gate-set-questions`**: also stale after #795/#796's question wording (104 misses), so topped up, run 1 only ($0.26). Recall 0.3696 → 0.3182: 2 of the 3 lost catches are governor-026's; the third, `shared-dark-040`, was still answered `yes` in every asking but quoted another "eleven nights" line than the labelled one. #796's note on that fact was right (same story day, the count holds as it stands).
 - `FLOORS` in both suites and their baseline entries are the new run 1's.
+
+## `e4-generation` re-recorded after #795–#798 (2026-11-28)
+
+One run (`e4.SCENES` = 4 since #788: `claires-cold`, `harmons-hands`, `waking-maren`, `waking-hank`), $3.29, at 1.210.0. The recordings of the 23-scene runs were removed.
+
+- **The gate stopped 3 of 4** (`gate_failed` 3; the fix loop cleared none): `claires-cold`, `harmons-hands`, `waking-hank`. `waking-maren` passed.
+- **By reading the findings** (orchestrator's verdicts; the human spot-check is still owed):
+  - `claires-cold`: a brief problem the gate called a prose contradiction. The new prose makes it Claire's ninth night held, on story day -2, which the book contradicts: `missing-persons` (day 1) has "Nine days ago.", and `diner` and `two-hours` (day 2) nine days missing (`pewter-town`, day 2, says "Ten days"), so day -2 is about her sixth. But the "nine" comes from the scene's brief (`physical_state_in`: "captivity 9+ days"), not from the drafter. The open checker raised it as a `CONTRADICTION` (against `diner` and `missing-persons`), not a `PLAN CONFLICT` as it did `waking-hank`'s, so it went to the fix loop, which can't fix prose that follows its brief. Its other findings (the heater against `two-hours`; typed state: a zip tie "destroyed earlier in this scene" put on again) were not judged.
+  - `harmons-hands`: debatable. The blocking read: "watches the place where the pink should come back" in a shed the scene keeps dark.
+  - `waking-hank`: a plan conflict. The brief's own words (a combination padlock on the main door, a steel hasp on the side door) contradict `name-surfaces`; the brief needs fixing, not the prose.
+- **E4's own scoring calls all three "gate false alarm"** (judge contradictions 0). Its judge prompt shows the brief, the reference and only the earlier scenes, so a finding against a later scene (`claires-cold`'s against `diner` and `missing-persons`, `waking-hank`'s against `name-surfaces`) can't count as caught, and the judge doesn't read blocking. `gate_false_alarm` overstates false stops whenever the gate reads book-wide.
+- `bench` and `pewter-town` (#795, #796) are not among the four scenes; their re-ask in #797 is still the evidence. #798's narrow re-check isn't reached either: E4 drafts in order and has no upstream change after a scene passes.
