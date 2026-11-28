@@ -157,6 +157,18 @@ class TestScore:
         assert got['lost'] == ['v1:a']
 
 
+class TestQuestions:
+    def test_asked_as_the_gate_asks_them(self):
+        """#797's review T-1: the set wrote its questions without the scene
+        asked, so a fact's elapsed-count note (#796) was the gate's only."""
+        m = _module()
+        data = m['load_cases']()
+        scene = 'marley-ghost-arrives'
+        q = next(q for q in m['questions_for'](data, scene, BOOK) if q.fact_id == 'marley-dead')
+        assert 'The fact\'s "has been dead for seven years" counts from ' in q.text
+        assert 'the same day, so the count holds here as it stands.' in q.text
+
+
 class TestSelection:
     def _selected(self, scene):
         m = _module()
