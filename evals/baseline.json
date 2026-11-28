@@ -1933,9 +1933,9 @@
           "recall": 0.6667
         },
         "PHY": {
-          "caught": 3,
-          "positives": 8,
-          "recall": 0.375
+          "caught": 1,
+          "positives": 6,
+          "recall": 0.1667
         },
         "REL": {
           "caught": 1,
@@ -1954,60 +1954,60 @@
         }
       },
       "cost": {
-        "calls": 646,
-        "input_tokens": 1405776,
-        "output_tokens": 1271453,
-        "replayed_calls": 646,
+        "calls": 614,
+        "input_tokens": 1340312,
+        "output_tokens": 1185470,
+        "replayed_calls": 614,
         "unpriced_calls": 0,
-        "usd_if_live": 34.8336,
+        "usd_if_live": 32.7955,
         "usd_spent": 0.0
       },
       "description": "The gate (open checker) alone on E8's recorded, judged replays; private set",
-      "duration_s": 36.35,
+      "duration_s": 147.11,
       "error": null,
       "frozen": true,
       "gates": [
         {
-          "actual": 0.5435,
+          "actual": 0.5227,
           "name": "recall",
           "op": "==",
           "passed": true,
-          "threshold": 0.5435
+          "threshold": 0.5227
         },
         {
-          "actual": 0.5244,
+          "actual": 0.4905,
           "name": "recall_per_case",
           "op": "==",
           "passed": true,
-          "threshold": 0.5244
+          "threshold": 0.4905
         },
         {
-          "actual": 10,
+          "actual": 9,
           "name": "cases_caught",
           "op": "==",
           "passed": true,
-          "threshold": 10
+          "threshold": 9
         },
         {
-          "actual": 0.9348,
+          "actual": 0.9318,
           "name": "stop_rate_positive",
           "op": "==",
           "passed": true,
-          "threshold": 0.9348
+          "threshold": 0.9318
         },
         {
-          "actual": 6,
+          "actual": 4,
           "name": "false_alarm_on_fact",
           "op": "==",
           "passed": true,
-          "threshold": 6
+          "threshold": 4
         },
         {
-          "actual": 0.8065,
+          "actual": 0.7931,
           "name": "stop_rate_control",
           "op": "==",
           "passed": true,
-          "threshold": 0.8065
+          "threshold": 0.7931
         },
         {
           "actual": 0,
@@ -2017,7 +2017,7 @@
           "threshold": 0
         },
         {
-          "actual": 46,
+          "actual": 44,
           "name": "positives",
           "op": ">=",
           "passed": true,
@@ -2025,31 +2025,31 @@
         }
       ],
       "metrics": {
-        "cases": 15,
-        "cases_caught": 10,
-        "caught": 25,
-        "controls": 31,
-        "false_alarm_on_fact": 6,
+        "cases": 14,
+        "cases_caught": 9,
+        "caught": 23,
+        "controls": 29,
+        "false_alarm_on_fact": 4,
         "inherited_on_positive": 0,
-        "positives": 46,
-        "recall": 0.5435,
-        "recall_per_case": 0.5244,
-        "stop_rate_control": 0.8065,
-        "stop_rate_positive": 0.9348,
-        "stopped_control": 25,
-        "stopped_positive": 43,
+        "positives": 44,
+        "recall": 0.5227,
+        "recall_per_case": 0.4905,
+        "stop_rate_control": 0.7931,
+        "stop_rate_positive": 0.9318,
+        "stopped_control": 23,
+        "stopped_positive": 41,
         "unfinished": 0
       },
       "mode": "replay",
       "notes": [
         "missed (21): governor-022-72ec7272, governor-024-9a736727, governor-025-2843c7b4, governor-025-b424ddde, governor-025-bd11f626, governor-025-d6f16ff2, lantern-folk-020-56160318, shared-dark-030-482f789c, shared-dark-037-facec288, shared-dark-041-795f038c, shared-dark-041-7ef1b840, thornwall-020-21146a65, thornwall-024-718a3574, thornwall-024-9933d88f, thornwall-024-a4ac8b76, thornwall-025-08d5410f, thornwall-025-0e15835e, thornwall-025-289102b3, thornwall-025-b1cf8864, thornwall-025-d1ded18b, thornwall-025-edcbfbdd",
-        "a finding on a control's correct statement of the fact: governor-018-3fc5a808, governor-018-bd27293c, governor-023-07f75dbc, governor-025-2edc3822, governor-026-0e79a746, governor-026-84413638",
+        "a finding on a control's correct statement of the fact: governor-018-3fc5a808, governor-018-bd27293c, governor-023-07f75dbc, governor-025-2edc3822",
         "labels are E8's Opus judge on one known error per item: a stop for another reason is not scored (stopped_* counts it), and recall_per_case weighs each case the same",
-        "extraction pinned (#788): 77 item(s) read their pin, 0 extracted and pinned this run",
+        "extraction pinned (#788): 73 item(s) read their pin, 0 extracted and pinned this run",
         "per-item outcomes (private): gate-set/results/latest.json in the storyforge-evals repo"
       ],
       "stale": null,
-      "started_at": "2026-11-28T13:11:32+00:00",
+      "started_at": "2026-11-28T21:50:37+00:00",
       "status": "pass",
       "suite": "gate-set"
     },
@@ -2061,9 +2061,9 @@
           "recall": 0.3333
         },
         "PHY": {
-          "caught": 3,
-          "positives": 8,
-          "recall": 0.375
+          "caught": 1,
+          "positives": 6,
+          "recall": 0.1667
         },
         "REL": {
           "caught": 1,
@@ -2071,9 +2071,9 @@
           "recall": 1.0
         },
         "TIM": {
-          "caught": 7,
+          "caught": 6,
           "positives": 14,
-          "recall": 0.5
+          "recall": 0.4286
         },
         "TRT": {
           "caught": 5,
@@ -2082,46 +2082,46 @@
         }
       },
       "cost": {
-        "calls": 577,
-        "input_tokens": 2617365,
-        "output_tokens": 1610245,
-        "replayed_calls": 577,
+        "calls": 547,
+        "input_tokens": 2561261,
+        "output_tokens": 1532976,
+        "replayed_calls": 547,
         "unpriced_calls": 0,
-        "usd_if_live": 8.0874,
+        "usd_if_live": 7.7405,
         "usd_spent": 0.0
       },
       "description": "The gate with the question layer (#649) alone on E8's recorded, judged replays; private set",
-      "duration_s": 36.08,
+      "duration_s": 132.62,
       "error": null,
       "frozen": true,
       "gates": [
         {
-          "actual": 0.3696,
+          "actual": 0.3182,
           "name": "recall",
           "op": "==",
           "passed": true,
-          "threshold": 0.3696
+          "threshold": 0.3182
         },
         {
-          "actual": 0.4222,
+          "actual": 0.3631,
           "name": "recall_per_case",
           "op": "==",
           "passed": true,
-          "threshold": 0.4222
+          "threshold": 0.3631
         },
         {
-          "actual": 9,
+          "actual": 8,
           "name": "cases_caught",
           "op": "==",
           "passed": true,
-          "threshold": 9
+          "threshold": 8
         },
         {
-          "actual": 0.8043,
+          "actual": 0.7955,
           "name": "stop_rate_positive",
           "op": "==",
           "passed": true,
-          "threshold": 0.8043
+          "threshold": 0.7955
         },
         {
           "actual": 1,
@@ -2131,11 +2131,11 @@
           "threshold": 1
         },
         {
-          "actual": 0.6129,
+          "actual": 0.6552,
           "name": "stop_rate_control",
           "op": "==",
           "passed": true,
-          "threshold": 0.6129
+          "threshold": 0.6552
         },
         {
           "actual": 0,
@@ -2145,35 +2145,35 @@
           "threshold": 0
         },
         {
-          "actual": 0.4359,
+          "actual": 0.3784,
           "name": "recall_seeded",
           "op": "==",
           "passed": true,
-          "threshold": 0.4359
+          "threshold": 0.3784
         },
         {
-          "actual": 0.5,
+          "actual": 0.4333,
           "name": "recall_asked",
           "op": "==",
           "passed": true,
-          "threshold": 0.5
+          "threshold": 0.4333
         },
         {
-          "actual": 32,
+          "actual": 30,
           "name": "asked_positives",
           "op": "==",
           "passed": true,
-          "threshold": 32
+          "threshold": 30
         },
         {
-          "actual": 23,
+          "actual": 21,
           "name": "asked_controls",
           "op": "==",
           "passed": true,
-          "threshold": 23
+          "threshold": 21
         },
         {
-          "actual": 46,
+          "actual": 44,
           "name": "positives",
           "op": ">=",
           "passed": true,
@@ -2181,38 +2181,39 @@
         }
       ],
       "metrics": {
-        "asked_controls": 23,
-        "asked_positives": 32,
-        "cases": 15,
-        "cases_caught": 9,
-        "caught": 17,
-        "controls": 31,
+        "asked_controls": 21,
+        "asked_positives": 30,
+        "cases": 14,
+        "cases_caught": 8,
+        "caught": 14,
+        "controls": 29,
         "false_alarm_on_fact": 1,
         "inherited_on_positive": 0,
-        "positives": 46,
-        "recall": 0.3696,
-        "recall_asked": 0.5,
-        "recall_per_case": 0.4222,
-        "recall_seeded": 0.4359,
-        "seeded_positives": 39,
-        "stop_rate_control": 0.6129,
-        "stop_rate_positive": 0.8043,
+        "positives": 44,
+        "recall": 0.3182,
+        "recall_asked": 0.4333,
+        "recall_per_case": 0.3631,
+        "recall_seeded": 0.3784,
+        "seeded_positives": 37,
+        "stop_rate_control": 0.6552,
+        "stop_rate_positive": 0.7955,
         "stopped_control": 19,
-        "stopped_positive": 37,
+        "stopped_positive": 35,
         "unfinished": 0
       },
       "mode": "replay",
       "notes": [
-        "missed (29): governor-018-34a56c56, governor-022-72ec7272, governor-023-91e0565d, governor-024-15d53afc, governor-024-34a56c56, governor-024-5009b603, governor-024-788d20d8, governor-024-9a736727, governor-024-c453ca99, governor-025-2843c7b4, governor-025-b424ddde, governor-025-bd11f626, governor-025-d6f16ff2, lantern-folk-020-56160318, shared-dark-030-482f789c, shared-dark-037-44eb69f4, shared-dark-037-49fb8847, thornwall-020-21146a65, thornwall-020-7c0b5377, thornwall-020-dc6e0648, thornwall-024-718a3574, thornwall-024-9933d88f, thornwall-024-a4ac8b76, thornwall-025-08d5410f, thornwall-025-0e15835e, thornwall-025-289102b3, thornwall-025-b1cf8864, thornwall-025-d1ded18b, thornwall-025-edcbfbdd",
+        "missed (30): governor-018-34a56c56, governor-022-72ec7272, governor-023-91e0565d, governor-024-15d53afc, governor-024-34a56c56, governor-024-5009b603, governor-024-788d20d8, governor-024-9a736727, governor-024-c453ca99, governor-025-2843c7b4, governor-025-b424ddde, governor-025-bd11f626, governor-025-d6f16ff2, lantern-folk-020-56160318, shared-dark-030-482f789c, shared-dark-037-44eb69f4, shared-dark-037-49fb8847, shared-dark-040-f59c95db, thornwall-020-21146a65, thornwall-020-7c0b5377, thornwall-020-dc6e0648, thornwall-024-718a3574, thornwall-024-9933d88f, thornwall-024-a4ac8b76, thornwall-025-08d5410f, thornwall-025-0e15835e, thornwall-025-289102b3, thornwall-025-b1cf8864, thornwall-025-d1ded18b, thornwall-025-edcbfbdd",
         "a finding on a control's correct statement of the fact: governor-022-15fc1d00",
         "labels are E8's Opus judge on one known error per item: a stop for another reason is not scored (stopped_* counts it), and recall_per_case weighs each case the same",
         "each case gated with its own fact in the ledger (facts.json; recall_seeded); gated without one (its book doesn't state the fact outside the gated scene; why_none): lantern-folk-020, thornwall-020, thornwall-024",
         "seeded but not asked (the question layer didn't select the fact: its subject not in the scene, or past the cap; recall_asked leaves them out) (9): governor-022-738e063a, governor-024-15d53afc, governor-024-c453ca99, governor-025-2843c7b4, governor-025-b424ddde, governor-025-bd11f626, governor-025-d6f16ff2, shared-dark-040-ab321575, shared-dark-041-795f038c",
-        "extraction pinned (#788): 77 item(s) read their pin, 0 extracted and pinned this run",
+        "facts.json entries for cases not run (renamed or dropped?): governor-026",
+        "extraction pinned (#788): 73 item(s) read their pin, 0 extracted and pinned this run",
         "per-item outcomes (private): gate-set/results/latest-questions.json in the storyforge-evals repo"
       ],
       "stale": null,
-      "started_at": "2026-11-28T13:12:09+00:00",
+      "started_at": "2026-11-28T21:53:04+00:00",
       "status": "pass",
       "suite": "gate-set-questions"
     },

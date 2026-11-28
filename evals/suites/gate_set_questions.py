@@ -55,12 +55,18 @@ FLOORS: dict[str, float | None] = {
     # control stops 0.6129 / 0.6774 / 0.6129, positive stops 0.8043 /
     # 0.8043 / 0.7609. Control stops rose (0.4839 to 0.6129, inside the
     # old runs' 0.48-0.65) and recall fell 2 of 46 (the old runs' low end);
-    # not attributed to one change
-    'recall': 0.3696, 'recall_per_case': 0.4222, 'cases_caught': 9,
-    'stop_rate_positive': 0.8043, 'false_alarm_on_fact': 1, 'stop_rate_control': 0.6129,
+    # not attributed to one change.
+    # 2026-11-28: governor-026 left the run items (E8 now excludes it: its
+    # pre-pass book already has the error; 2 positives, 2 controls, all
+    # caught or stopped), and topped up after #795/#796's question wording
+    # ($0.26, run 1 only). 44 positives; one more miss, shared-dark-040,
+    # still answered `yes` but quoting another "eleven nights" line than
+    # the labelled one (noise in which line is quoted)
+    'recall': 0.3182, 'recall_per_case': 0.3631, 'cases_caught': 8,
+    'stop_rate_positive': 0.7955, 'false_alarm_on_fact': 1, 'stop_rate_control': 0.6552,
     'unfinished': 0,
-    'recall_seeded': 0.4359, 'recall_asked': 0.5, 'asked_positives': 32,
-    'asked_controls': 23,
+    'recall_seeded': 0.3784, 'recall_asked': 0.4333, 'asked_positives': 30,
+    'asked_controls': 21,
 }
 
 

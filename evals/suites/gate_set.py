@@ -35,7 +35,8 @@ from gate_set import runner
 from harness import Suite
 
 NAME = 'gate-set'
-#: The set has 46 positives (built 2026-11-09); a rebuild that loses more
+#: The set has 44 positives (built 2026-11-09, 46; governor-026's 2 left
+#: when E8 excluded it, 2026-11-28); a rebuild that loses more
 #: than six (a recording or a case gone) fails this gate rather than
 #: measuring a smaller set against the same floors
 MIN_POSITIVES = 40
@@ -50,9 +51,13 @@ FLOORS: dict[str, float | None] = {
     # runs 1-3: recall 0.5435 / 0.5217 / 0.5652, false alarms 6 / 3 / 6,
     # control stops 0.8065 / 0.7097 / 0.7742, positive stops 0.9348 each.
     # Recall fell 1 of 46 and control stops rose, each inside the old runs'
-    # spread
-    'recall': 0.5435, 'recall_per_case': 0.5244, 'cases_caught': 10,
-    'stop_rate_positive': 0.9348, 'false_alarm_on_fact': 6, 'stop_rate_control': 0.8065,
+    # spread.
+    # 2026-11-28: governor-026 left the run items (E8 now excludes it: its
+    # pre-pass book already has the error), replayed, no calls: 44
+    # positives, 29 controls; its 2 positives were caught and its 2 controls
+    # were false alarms, so recall and false alarms both fall
+    'recall': 0.5227, 'recall_per_case': 0.4905, 'cases_caught': 9,
+    'stop_rate_positive': 0.9318, 'false_alarm_on_fact': 4, 'stop_rate_control': 0.7931,
     'unfinished': 0,
 }
 
