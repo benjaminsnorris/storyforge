@@ -37,7 +37,12 @@ by asking about each one narrowly:
   one whose statement opens on the scene itself ("The scene occurs on a
   Tuesday at 2:47 in the morning", `OWN_TIME`): asked of another scene,
   "the scene" reads as that one (E4's re-record: `waking-maren`'s, asked
-  of `advocate` and `maren-runs`, stopped both). At most
+  of `advocate` and `maren-runs`, stopped both). A fact of another scene
+  whose elapsed count runs from its own day ("reported missing nine days
+  ago", `elapsed_count`) is asked with both scenes' days and the gap
+  (`elapsed_note`), or, a day not known, not asked (`Selection.relative`;
+  a dispute on one is still asked) (#796: `missing-persons`' "nine days
+  ago" stopped `pewter-town`'s "ten days old", a day later). At most
   `MAX_QUESTIONS` (30), asked `BATCH` (30) to a call; the cap cuts from
   the end.
 - **Only about who is there** (`present_subjects`): a fact is asked when
@@ -99,6 +104,7 @@ from dataclasses import dataclass, field
 
 from storyforge import yes_no
 from storyforge.checker import CODE_OF_TYPE, Dispute, Finding
+from storyforge.continuity import _NUM, _UNIT
 from storyforge.quotes import quote_in
 
 #: The ledger types asked about: every type but `promise` (a set-up the
@@ -269,6 +275,11 @@ class Selection:
     #: own scene (a `state`, or one stating the scene's own time,
     #: `OWN_TIME`): moved on by this one, so not asked (`scene_bound`)
     scene_bound: list[str] = field(default_factory=list)
+    #: holding facts of other scenes with an elapsed count that runs from
+    #: their own scene's day ("reported missing nine days ago",
+    #: `elapsed_count`) when that day or the scene's isn't known: the gap
+    #: can't be given, so not asked (#796)
+    relative: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -490,7 +501,10 @@ def facts_to_ask(rows: list[dict], scene_id: str, order: dict[str, int],
     none, unless a binding fact supersedes it; a `state` one while in force
     entering the scene. Neither is asked when it is the time at its own
     scene (`scene_bound`: a `timeline` state, or a timeline fact opening on
-    "the scene"; counted in `Selection.scene_bound`).
+    "the scene"; counted in `Selection.scene_bound`), nor a fact of another
+    scene of the book with an elapsed count from its own day
+    (`elapsed_count`) when that day or this scene's isn't in `days`
+    (`Selection.relative`, #796: the question can't give the gap).
     A holding fact is asked when its subject
     (through `chars` and `places`, the registries' alias maps) is
     `present`, or is in no `registry` (normalized registry ids: a group or
@@ -532,13 +546,16 @@ def facts_to_ask(rows: list[dict], scene_id: str, order: dict[str, int],
         key = _lookup(subject, chars or {}, places or {})
         if not subject:
             out.no_subject.append(r['id'])
-        elif key in present:
-            asked.append(r)
-        elif key not in registry:
-            asked.append(r)
-            out.unplaced.append(r['id'])
-        else:
+        elif key in registry and key not in present:
             out.absent.append(r['id'])
+        elif (r.get('scene_id') or '').strip() in order \
+                and elapsed_count(r.get('statement') or '') and _gap(r, scene_id, days) is None:
+            # would be asked, but the gap to its own day can't be given
+            out.relative.append(r['id'])
+        else:
+            asked.append(r)
+            if key not in present:
+                out.unplaced.append(r['id'])
     stale = {r['id'] for r in asked if _stale(r, scene_id, days)}
     rank = {t: n for n, t in enumerate(TYPE_SALIENCE)}
     at = order.get(scene_id)
@@ -563,7 +580,8 @@ def facts_to_ask(rows: list[dict], scene_id: str, order: dict[str, int],
 
 
 #: How many scene-bound timeline states a note names (#782's review CR-2:
-#: nothing ends them, so the list grows with the book)
+#: nothing ends them, so the list grows with the book); also how many facts
+#: left out for an unknown day (`Selection.relative`, #797's review SF-3)
 SCENE_BOUND_NAMED = 10
 
 
@@ -623,6 +641,106 @@ def _stale(r: dict, scene_id: str, days: dict[str, int]) -> bool:
     return now is not None and then is not None and now > then
 
 
+_COUNT = rf'{_NUM}\s+(?:(?:full|whole|long)\s+)?{_UNIT}'
+#: #796: elapsed counts that run from the day of the scene a fact was read
+#: from (`elapsed_count`). Precision over recall: a count read as relative
+#: that isn't is told to add the gap, which turns agreement into a false
+#: contradiction (and, a day unknown, drops the fact). So no `had`, no
+#: "earlier" (an ended span, or one from another event: #797's review CR-1)
+_ELAPSED = (
+    # "nine days ago", "ten years since the war", "two weeks before now"
+    re.compile(rf'\b{_COUNT}\s+(?:ago|since|before (?:this|now))\b'),
+    # "has been missing for nine days", "'s been dead nine days", "it has
+    # been 9 days", "hasn't slept in three days", "has lived there three years"
+    re.compile(rf"(?:\b(?:has|have)(?:n't|\s+not)?|'s)\s+(?!to\b)[^.;,]{{0,40}}?"
+               rf"(?:\bfor\s+|(?<=n't )\w+\s+in\s+|(?<=not )\w+\s+in\s+|(?<! in )(?<!within )\b)"
+               rf'(?:the\s+(?:last|past)\s+)?{_COUNT}\b'),
+    # "in the last three days", "over the past two weeks"
+    re.compile(rf'\b(?:in|for|over|during)\s+the\s+(?:last|past)\s+{_COUNT}\b'),
+    # "a report ten days old" (days or weeks: "34 years old" is an age)
+    re.compile(rf'\b{_NUM}\s+(?:hour|day|night|week)s?\s+old\b'),
+    # "missing for nine days", unless "was" or "had been" ends the span
+    re.compile(rf'(?<!was )(?<!were )(?<!had been )\b(?:missing|gone|dead|awake|asleep|'
+               rf'away|absent|unconscious|captive|sober)\s+for\s+{_COUNT}\b'),
+)
+#: After the count: it ends at or runs to another event ("for two days when
+#: the storm came", "before she died"), so it isn't counted from the scene
+_ENDED_BY = re.compile(r'\s*,?\s*(?:when|before|until|till|by the time|after|to\b|left\b|'
+                       r'from now|later|earlier)\b')
+#: Before the count: the statement moves its own clock ("Two weeks later he
+#: has been there for three days")
+_MOVED_CLOCK = re.compile(rf'\b{_COUNT}\s+(?:later|earlier|after|afterwards?)\b|\blater\b')
+
+
+def elapsed_count(statement: str) -> str:
+    """The first count of elapsed time in a fact's `statement` that runs
+    from the day of the scene it was read from, or '' (#796): "nine days
+    ago", "has been missing for nine days", "has been dead nine days",
+    "hasn't slept in three days", "in the past two days", "ten years
+    since", "a report ten days old", "missing for nine days". Asked
+    unchanged of a later scene it reads as that scene's count (E4 run 2,
+    2026-11-27: `missing-persons`' "reported missing nine days ago", asked
+    of `pewter-town` the next day, contradicted its "ten days old"). Not
+    one (#797's review): a count tied to another event ("three days
+    later", "two days earlier", "for two days when the storm came", "two
+    days before the wedding"), an ended span ("had been married for six
+    years", "was missing for nine days"), a count after the statement
+    moves its own clock ("Two weeks later..."), a future ("has two weeks to
+    live") or an age ("34 years old"). The counts are `continuity`'s time
+    check's (`_NUM`, `_UNIT`)."""
+    text = ' '.join((statement or '').lower().split())
+    for m in sorted((m for p in _ELAPSED for m in p.finditer(text)), key=lambda m: m.start()):
+        if _ENDED_BY.match(text, m.end()) or _MOVED_CLOCK.search(text, 0, m.start()):
+            continue
+        return m.group(0)
+    return ''
+
+
+def _gap(r: dict, scene_id: str, days: dict[str, int] | None) -> int | None:
+    """Days from fact `r`'s scene to `scene_id` (negative: `scene_id` is
+    earlier), or None when either day isn't known."""
+    days = days or {}
+    now, then = days.get(scene_id), days.get((r.get('scene_id') or '').strip())
+    return None if now is None or then is None else now - then
+
+
+def _days(n: int) -> str:
+    return f'{n} day' + ('' if n == 1 else 's')
+
+
+def elapsed_note(r: dict, statement: str, scene_id: str, days: dict[str, int] | None,
+                 order: dict[str, int] | None = None) -> str:
+    """What a question about fact `r` adds when `statement` holds an
+    elapsed count (`elapsed_count`) and `r` is from a scene of the book
+    (`order`; None: any) other than `scene_id` (#796): that the count runs
+    from its own scene's day, and the gap to this scene's (`days`), so the
+    model adds it rather than reading "nine days ago" as this scene's
+    count. With a day unknown, which scene comes first (`order`), else only
+    that the count is its own scene's. '' when there's nothing to add."""
+    phrase = elapsed_count(statement)
+    then_scene = (r.get('scene_id') or '').strip()
+    if not phrase or not then_scene or then_scene == scene_id \
+            or (order is not None and then_scene not in order):
+        return ''
+    head = f' The fact\'s "{phrase}" counts from {then_scene}'
+    gap = _gap(r, scene_id, days)
+    if gap is not None:
+        head += f', on story day {days[then_scene]}; this scene is on day {days[scene_id]}'
+        if gap == 0:
+            return head + ', the same day, so the count holds here as it stands.'
+        return (head + f', {_days(abs(gap))} {"later" if gap > 0 else "earlier"}: '
+                f'{"add" if gap > 0 else "take off"} {_days(abs(gap))} before comparing '
+                f'a count this scene gives with it.')
+    head += '\'s own day, not this scene\'s, and the days between them aren\'t known'
+    at, then = (order or {}).get(scene_id), (order or {}).get(then_scene)
+    if at is None or then is None:
+        return head + ': a count this scene gives may differ from it by that time.'
+    later = at > then
+    return (head + f': this scene comes {"after" if later else "before"} it, so a '
+            f'{"larger" if later else "smaller"} count here can agree with it, and a '
+            f'{"smaller" if later else "larger"} one can\'t.')
+
+
 _ASKS = {
     'trait': 'Does this scene show or say something about {name} that this fact rules out?',
     'relationship': 'Does this scene show or say something about {name} and the others '
@@ -638,11 +756,14 @@ _ASKS = {
 }
 
 
-def question_for(row: dict, name: str, order: dict[str, int] | None = None) -> Question:
+def question_for(row: dict, name: str, order: dict[str, int] | None = None, *,
+                 asked_in: str = '', days: dict[str, int] | None = None) -> Question:
     """The question for one ledger fact, written by code from its type,
     subject (`name`, as the book names it) and statement. Its established
     scene is the fact's scene when that is a scene of the book (`order`;
-    None: any), else '' (the ledger). Raises ValueError for a type not in
+    None: any), else '' (the ledger). Asked of scene `asked_in`, a fact
+    with an elapsed count from its own scene's day says so and gives the
+    gap (`elapsed_note`, `days`; #796). Raises ValueError for a type not in
     `QUESTION_TYPES`."""
     type_ = (row.get('type') or '').strip()
     if type_ not in _ASKS:
@@ -652,9 +773,10 @@ def question_for(row: dict, name: str, order: dict[str, int] | None = None) -> Q
         scene = ''
     statement = ' '.join((row.get('statement') or '').split())
     quote = ' '.join((row.get('quote') or '').split()) if scene else ''
+    note = elapsed_note(row, statement, asked_in, days, order) if asked_in and scene else ''
     return Question(fact_id=row.get('id', ''), type=type_, subject=name, statement=statement,
                     established_scene=scene, established_quote=quote or statement,
-                    text=_ASKS[type_].format(name=name))
+                    text=_ASKS[type_].format(name=name) + note)
 
 
 #: brief entering fields → the ledger type an item in words is asked as
@@ -725,14 +847,22 @@ def _said(text: str) -> str:
     return ' '.join(text.split()).casefold().rstrip('.!;: ')
 
 
-def dispute_question(d: Dispute, row: dict, name: str = '') -> Question:
+def dispute_question(d: Dispute, row: dict, name: str = '', *, asked_in: str = '',
+                     days: dict[str, int] | None = None,
+                     order: dict[str, int] | None = None) -> Question:
     """The question for a dispute: extraction read the scene as changing
     the registry fact `row`; does it contradict it? The doubt goes to `yes`
     (the open checker left a doubtful dispute unruled, which blocks: a
     `yes` with a quote blocks as a contradiction, without one it is
-    unruled), where the plain questions' goes to `no`."""
+    unruled), where the plain questions' goes to `no`. Asked of scene
+    `asked_in`, a fact with an elapsed count from its own scene's day says
+    so (`elapsed_note`; #796: `pewter-town`'s "ten days old" against
+    `missing-persons`' "nine days ago" was this question's); unlike a plain
+    fact, a dispute is asked when a day isn't known, since it must be
+    ruled on."""
     scene = (row.get('scene_id') or '').strip()
     claim = ' '.join(d.claim.split())
+    note = elapsed_note(row, d.statement, asked_in, days, order) if asked_in else ''
     took = (f'A reader took this scene to change the fact: "{claim}". ' if claim
             else 'A reader took this scene to change the fact. ')
     return Question(fact_id=d.fact_id, type=(row.get('type') or '').strip(),
@@ -744,7 +874,7 @@ def dispute_question(d: Dispute, row: dict, name: str = '') -> Question:
                          'holds as stated? Answer `no` only when the scene clearly leaves it '
                          'standing (it adds detail, or shows the change happening); if you '
                          'can\'t tell, answer `yes` and quote the words the reader took as '
-                         'the change.',
+                         'the change.' + note,
                     dispute=d)
 
 
@@ -1071,10 +1201,20 @@ def held_entering(rows: list[dict], ids, scene_id: str, order: dict[str, int],
     return out
 
 
+#: #795: what a promised registry fact's question adds. The fact is set up
+#: in the scene (the gate blocks a broken one, `gate.SET_UP_HERE`), and its
+#: id and statement carry the planner's emphasis: E4 run 2's `bench` (#784
+#: recordings) showed the partnership as both personal and operational and
+#: was found not to establish "the partnership is now explicitly personal
+#: as well as operational" because it never said so outright
+SUBSTANCE = ('Ask it of the substance, not the wording: words in it such as '
+             '"explicitly", "clearly", "now" or "finally" are the planner\'s emphasis, not words '
+             'the scene must say, and a scene that shows it establishes it without stating it.')
+
 _PROMISE_ASKS = {
     'item': 'The brief\'s {field}: "{text}"\n   Question: Does this scene deliver it?',
     'promised': 'The brief has the scene establish: "{text}"\n   Question: Does this scene '
-                'establish it?',
+                'establish it? ' + SUBSTANCE,
     'planned': 'The brief plans (the scene may depart from it): "{text}"\n   Question: Does '
                'this scene establish it?',
 }
@@ -1221,8 +1361,9 @@ def check_questions(project_dir: str, scene_id: str, *, prose: str, rows: list[d
             if rid:
                 names[_norm(rid)] = (r.get('name') or rid).strip()
                 registry.add(_norm(rid))
+    days = scene_days(scenes)
     picked = facts_to_ask(rows, scene_id, order, present, registry=registry, chars=chars,
-                          places=places, on_stage=on_stage, days=scene_days(scenes))
+                          places=places, on_stage=on_stage, days=days)
     by_id = {r.get('id'): r for r in rows}
     result = QuestionResult(scene_id, present=sorted(present))
     result.notes += [f'{n} (who is in the scene)' for n in name_notes]
@@ -1237,7 +1378,8 @@ def check_questions(project_dir: str, scene_id: str, *, prose: str, rows: list[d
             continue
         ruled.add(d.fact_id)
         questions.append(dispute_question(d, row, names.get(_norm(row.get('subject') or ''),
-                                                            '')))
+                                                            ''),
+                                          asked_in=scene_id, days=days, order=order))
     # an ending claim sits with the disputes, first: it decides whether an
     # end is recorded (#756), so the cap must never cut it
     for d in endings or []:
@@ -1256,7 +1398,8 @@ def check_questions(project_dir: str, scene_id: str, *, prose: str, rows: list[d
                   for item in items_]
     # a disputed fact is asked once, as its dispute (one slip is not two)
     facts = [question_for(r, names.get(_lookup(r['subject'], chars, places),
-                                       r['subject'].strip()), order)
+                                       r['subject'].strip()), order,
+                          asked_in=scene_id, days=days)
              for r in picked.facts if r['id'] not in ruled]
     # #769: the source's entering state, with the brief's entering items;
     # one the brief, a dispute or a ledger fact already states isn't asked
@@ -1303,6 +1446,16 @@ def check_questions(project_dir: str, scene_id: str, *, prose: str, rows: list[d
                             f'time at their own scene, not asked: ' + ', '.join(shown)
                             + (f' and {len(picked.scene_bound) - len(shown)} more'
                                if len(picked.scene_bound) > len(shown) else ''))
+    # a disputed one is asked as its dispute, with what is known of the days
+    relative = [i for i in picked.relative if i not in ruled]
+    if relative:
+        result.notes.append(f'{len(relative)} fact(s) of other scenes with an elapsed '
+                            f'count from their own scene\'s day ("nine days ago"), where that '
+                            f'day or this scene\'s isn\'t a whole number in scenes.csv '
+                            f'timeline_day, so the gap can\'t be given: not asked: '
+                            + ', '.join(relative[:SCENE_BOUND_NAMED])
+                            + (f' and {len(relative) - SCENE_BOUND_NAMED} more'
+                               if len(relative) > SCENE_BOUND_NAMED else ''))
     if picked.stale:
         cut = [q.fact_id for q in questions[MAX_QUESTIONS:] if q.fact_id in picked.stale]
         result.notes.append(f'{len(picked.stale)} state trait(s) set on an earlier day than '

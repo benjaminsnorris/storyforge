@@ -64,10 +64,15 @@ FLOORS: dict[str, float | None] = {
     'recall': 0.8824,
     'recall_any': 0.8824,
     'false_alarms': 0,
-    'split': 4,
-    # of the 4 splits, the third asking made 2 findings (#714's review SF-3
+    # 2026-11-28 (#797's review T-1): questions written as the gate writes
+    # them, asked of the scene (marley-dead's "has been dead for seven
+    # years" gets the elapsed-count note, #796); the two scenes' calls that
+    # changed were topped up ($0.006): recall and false alarms unchanged,
+    # one more split, found on the third asking. Was 4 and 2
+    'split': 5,
+    # of the 5 splits, the third asking made 3 findings (#714's review SF-3
     # counted 1 of 3 on 2026-11-16)
-    'tie_found': 2,
+    'tie_found': 3,
     # #673's review (T6, CR-2/SF-3): a prompt that breaks quoting shows here,
     # not only as a recall drop; and what the gate's selection costs recall
     'misquoted': 0,
@@ -151,14 +156,25 @@ def variant_prose(book_dir: str, v: dict, injections: dict[str, dict]) -> str:
     return e2._apply(text, injections[v['injection']]['injection']) if v['injection'] else text
 
 
-def questions_for(data: dict, scene: str) -> list:
-    from storyforge.questions import question_for
+def questions_for(data: dict, scene: str, book_dir: str | None = None) -> list:
+    """The labelled facts' questions for `scene`, written as the gate
+    writes them (`questions.check_questions`): with `book_dir`, asked of
+    the scene with the book's scene order and days, so a fact's elapsed
+    count gets the scenes' days and the gap (#796; #797's review T-1)."""
+    from storyforge import ledger
+    from storyforge.elaborate import _read_csv_as_map
+    from storyforge.questions import question_for, scene_days
+    order, days = None, None
+    if book_dir:
+        order = ledger.scene_order(book_dir)
+        days = scene_days(_read_csv_as_map(os.path.join(book_dir, 'reference', 'scenes.csv')))
     out = []
     for fid in data['scenes'][scene]:
         f = data['facts'][fid]
         out.append(question_for({'id': fid, 'scene_id': f['scene'], 'type': f['type'],
                                  'subject': f['subject'], 'statement': f['statement'],
-                                 'quote': f['quote']}, f['name']))
+                                 'quote': f['quote']}, f['name'], order,
+                                asked_in=scene if book_dir else '', days=days))
     return out
 
 
@@ -326,7 +342,7 @@ def run(ctx):
     outcomes = {}
     for v in data['variants']:
         prose = variant_prose(book_dir, v, injections)
-        r = questions.ask_questions(v['scene'], prose, questions_for(data, v['scene']),
+        r = questions.ask_questions(v['scene'], prose, questions_for(data, v['scene'], book_dir),
                                     model=model)
         outcomes[v['id']] = {'findings': {f.fact_id: f.scene_quote for f in r.findings},
                              'split': r.split, 'misquoted': r.misquoted,
