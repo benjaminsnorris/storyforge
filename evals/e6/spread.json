@@ -52,9 +52,9 @@
       "claim": "E8 gaps: reintroduced 5 -> 6 (#383; one new case, thornwall-020)",
       "claimed_delta": 1,
       "metric": "reintroduced",
-      "range": 0,
+      "range": 1,
       "suite": "e8-revision-safety",
-      "within_noise": false
+      "within_noise": true
     }
   ],
   "errored": {},
@@ -75,9 +75,9 @@
       "run3": "3fb62cd707582d5c11fda49ac55599e25ca08749"
     },
     "e8-revision-safety": {
-      "run1": "e9d8bf4db62a57b9feee2dadb0e69ea31040a2a3",
-      "run2": "e9d8bf4db62a57b9feee2dadb0e69ea31040a2a3",
-      "run3": "e9d8bf4db62a57b9feee2dadb0e69ea31040a2a3"
+      "run1": "4c94910442c0176d1bed40c452cb861394bef4ae",
+      "run2": "4c94910442c0176d1bed40c452cb861394bef4ae",
+      "run3": "4c94910442c0176d1bed40c452cb861394bef4ae"
     }
   },
   "runs": [
@@ -1079,26 +1079,26 @@
       },
       "PHY.reintroduced": {
         "max": 1,
-        "mean": 1.0,
-        "min": 1,
-        "range": 0,
-        "sd": 0.0,
+        "mean": 0.333333,
+        "min": 0,
+        "range": 1,
+        "sd": 0.57735,
         "values": [
+          0,
           1,
-          1,
-          1
+          0
         ]
       },
       "PHY.replayed": {
-        "max": 11,
-        "mean": 11.0,
-        "min": 11,
+        "max": 10,
+        "mean": 10.0,
+        "min": 10,
         "range": 0,
         "sd": 0.0,
         "values": [
-          11,
-          11,
-          11
+          10,
+          10,
+          10
         ]
       },
       "REL.reintroduced": {
@@ -1186,15 +1186,15 @@
         ]
       },
       "errors_per_10k_words": {
-        "max": 0.62,
-        "mean": 0.612667,
-        "min": 0.607,
-        "range": 0.013,
-        "sd": 0.006658,
+        "max": 0.641,
+        "mean": 0.423333,
+        "min": 0.314,
+        "range": 0.327,
+        "sd": 0.188506,
         "values": [
-          0.607,
-          0.62,
-          0.611
+          0.314,
+          0.641,
+          0.315
         ]
       },
       "family.hone-physical-states.reintroduced": {
@@ -1270,27 +1270,27 @@
         ]
       },
       "family.redraft-from-brief.reintroduced": {
-        "max": 1,
-        "mean": 0.666667,
+        "max": 0,
+        "mean": 0.0,
         "min": 0,
-        "range": 1,
-        "sd": 0.57735,
-        "values": [
-          1,
-          0,
-          1
-        ]
-      },
-      "family.redraft-from-brief.replayed": {
-        "max": 17,
-        "mean": 17.0,
-        "min": 17,
         "range": 0,
         "sd": 0.0,
         "values": [
-          17,
-          17,
-          17
+          0,
+          0,
+          0
+        ]
+      },
+      "family.redraft-from-brief.replayed": {
+        "max": 16,
+        "mean": 16.0,
+        "min": 16,
+        "range": 0,
+        "sd": 0.0,
+        "values": [
+          16,
+          16,
+          16
         ]
       },
       "family.revision-plan.reintroduced": {
@@ -1318,15 +1318,15 @@
         ]
       },
       "gate_advisory": {
-        "max": 105,
-        "mean": 103.666667,
-        "min": 102,
+        "max": 90,
+        "mean": 88.333333,
+        "min": 87,
         "range": 3,
         "sd": 1.527525,
         "values": [
-          105,
-          104,
-          102
+          90,
+          88,
+          87
         ]
       },
       "gate_counts_missing": {
@@ -1354,25 +1354,25 @@
         ]
       },
       "gate_inherited": {
-        "max": 10,
-        "mean": 9.0,
-        "min": 7,
+        "max": 9,
+        "mean": 7.666667,
+        "min": 6,
         "range": 3,
-        "sd": 1.732051,
+        "sd": 1.527525,
         "values": [
-          10,
-          10,
-          7
+          8,
+          9,
+          6
         ]
       },
       "gate_new": {
         "max": 9,
-        "mean": 8.333333,
+        "mean": 8.0,
         "min": 7,
         "range": 2,
-        "sd": 1.154701,
+        "sd": 1.0,
         "values": [
-          9,
+          8,
           7,
           9
         ]
@@ -1415,62 +1415,62 @@
       },
       "reintroduced": {
         "max": 2,
-        "mean": 2.0,
-        "min": 2,
-        "range": 0,
-        "sd": 0.0,
-        "values": [
-          2,
-          2,
-          2
-        ]
-      },
-      "reintroduced_unflagged": {
-        "max": 2,
-        "mean": 1.666667,
+        "mean": 1.333333,
         "min": 1,
         "range": 1,
         "sd": 0.57735,
         "values": [
           1,
           2,
-          2
+          1
+        ]
+      },
+      "reintroduced_unflagged": {
+        "max": 2,
+        "mean": 1.333333,
+        "min": 1,
+        "range": 1,
+        "sd": 0.57735,
+        "values": [
+          1,
+          2,
+          1
         ]
       },
       "reintroduction_rate": {
-        "max": 0.069,
-        "mean": 0.069,
-        "min": 0.069,
-        "range": 0.0,
-        "sd": 0.0,
+        "max": 0.071,
+        "mean": 0.047667,
+        "min": 0.036,
+        "range": 0.035,
+        "sd": 0.020207,
         "values": [
-          0.069,
-          0.069,
-          0.069
+          0.036,
+          0.071,
+          0.036
         ]
       },
       "replayed": {
-        "max": 29,
-        "mean": 29.0,
-        "min": 29,
+        "max": 28,
+        "mean": 28.0,
+        "min": 28,
         "range": 0,
         "sd": 0.0,
         "values": [
-          29,
-          29,
-          29
+          28,
+          28,
+          28
         ]
       },
       "unreplayable": {
-        "max": 18,
-        "mean": 18.0,
-        "min": 18,
+        "max": 19,
+        "mean": 19.0,
+        "min": 19,
         "range": 0,
         "sd": 0.0,
         "values": [
-          18,
-          18,
-          18
+          19,
+          19,
+          19
         ]
       }
     }

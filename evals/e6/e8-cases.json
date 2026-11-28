@@ -39,11 +39,6 @@
   "run2": "consistent",
   "run3": "consistent"
  },
- "governor-026": {
-  "run1": "reintroduced",
-  "run2": "consistent",
-  "run3": "reintroduced"
- },
  "governor-027": {
   "run1": "not_present",
   "run2": "not_present",
