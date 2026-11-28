@@ -10,7 +10,7 @@ Last updated 2026-11-16 (the Wrath pilot's first session and what it found; bibl
   likely mis-typing, never sent to the fix; `storyforge check --unfix
   FACTS` turns such facts into state. Extraction types what someone wears,
   carries or holds as state (the armour Wrath's scene traded away).
-- **The evals (Ben, 2026-11-27):** E8 retired as a suite; E4 is a one-run
+- **The evals (Ben, 2026-11-27):** E8 kept, frozen (re-recorded in #791); E4 is a one-run
   end-to-end check of Act 1's first four scenes, recorded before a
   milestone; frozen suites record as one run by default (`--runs 3` for
   the spread); the gate set pins extraction, so an extraction prompt

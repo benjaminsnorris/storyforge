@@ -8,7 +8,8 @@
 
 Run 1 is ``fixtures/cassettes``; runs 2 and 3 are ``fixtures/e6/run2`` and
 ``run3``. See ``evals/e6`` for why this is not a default suite.
-``git_sha`` in spread.json is per suite, per run: the
+Also writes evals/e6/e8-cases.json: each E8 case's outcome per run (when
+E8 was replayed). ``git_sha`` in spread.json is per suite, per run: the
 commit each suite was replayed at. With ``--suite``, a replayed suite that
 errored leaves the file as it was (a good spread isn't replaced by a miss),
 and the exit code reflects only the suites replayed.
@@ -29,6 +30,7 @@ import e6  # noqa: E402
 from harness import EVALS_DIR, discover, run_all  # noqa: E402
 
 SPREAD_FILE = os.path.join(EVALS_DIR, 'e6', 'spread.json')
+CASES_FILE = os.path.join(EVALS_DIR, 'e6', 'e8-cases.json')
 
 # Moves the status doc reported from single runs, each to be read against
 # E6's range: (suite, metric, claimed delta, where it was claimed). Deltas
@@ -47,6 +49,8 @@ CLAIMS = (
      'v1.80.0 re-record on new models: recall 0.16 -> 0.10 (8 -> 5 of 51)'),
     ('e2-corpus-drift', 'precision', 0.10,
      'v1.80.0 re-record on new models: precision 0.30 -> 0.40'),
+    ('e8-revision-safety', 'reintroduced', 1,
+     'E8 gaps: reintroduced 5 -> 6 (#383; one new case, thornwall-020)'),
 )
 
 
@@ -58,6 +62,7 @@ def parse_args(argv):
                              'entries in the spread file')
     parser.add_argument('--report', help='Save each run\'s full report as FILE-runN.json')
     parser.add_argument('--spread-file', default=SPREAD_FILE, help=argparse.SUPPRESS)
+    parser.add_argument('--cases-file', default=CASES_FILE, help=argparse.SUPPRESS)
     return parser.parse_args(argv)
 
 
@@ -106,6 +111,10 @@ def main(argv=None) -> int:
     with open(args.spread_file, 'w') as f:
         json.dump(summary, f, indent=2, sort_keys=True)
         f.write('\n')
+    if 'e8-revision-safety' in wanted:
+        with open(args.cases_file, 'w') as f:
+            json.dump(e6.case_outcomes(reports), f, indent=1, sort_keys=True)
+            f.write('\n')
     print(_summary(summary))
     print(f'Spread: {args.spread_file}')
     return 2 if replayed_errors else 0

@@ -1,15 +1,15 @@
 {
   "cost": {
-    "calls": 4630,
-    "input_tokens": 18507701,
-    "output_tokens": 8093950,
-    "replayed_calls": 4630,
+    "calls": 4636,
+    "input_tokens": 18542271,
+    "output_tokens": 8108189,
+    "replayed_calls": 4636,
     "unpriced_calls": 0,
-    "usd_if_live": 85.484,
+    "usd_if_live": 86.1124,
     "usd_spent": 0.0
   },
   "git_dirty": true,
-  "git_sha": "7f527188a89674cda5bf7b49fab92f03f64a365f",
+  "git_sha": "ce5dd8d80cb02bee5f5cb7a124685a7f646f4cd5",
   "mode": "replay",
   "results": [
     {
@@ -143,7 +143,7 @@
         "at or past the trust bar on every measure"
       ],
       "stale": null,
-      "started_at": "2026-11-28T09:11:19+00:00",
+      "started_at": "2026-11-28T13:10:15+00:00",
       "status": "pass",
       "suite": "bibles-convert"
     },
@@ -159,7 +159,7 @@
         "usd_spent": 0.0
       },
       "description": "Blocking read vs known blocking slips (gawain, Wrath) and clean scenes; private set",
-      "duration_s": 0.62,
+      "duration_s": 0.65,
       "error": null,
       "frozen": true,
       "gates": [
@@ -339,7 +339,7 @@
         "per-case outcomes and findings (private): blocking-set/results/latest.json in the storyforge-evals repo"
       ],
       "stale": null,
-      "started_at": "2026-11-28T09:11:19+00:00",
+      "started_at": "2026-11-28T13:10:15+00:00",
       "status": "pass",
       "suite": "blocking-set"
     },
@@ -355,7 +355,7 @@
         "usd_spent": 0.0
       },
       "description": "Stage sheet (#647) vs the known blocking slips and clean scenes of the blocking set; private set",
-      "duration_s": 3.08,
+      "duration_s": 3.1,
       "error": null,
       "frozen": true,
       "gates": [
@@ -543,7 +543,7 @@
         "per-case outcomes and findings (private): blocking-set/results/latest-stage-sheet.json in the storyforge-evals repo"
       ],
       "stale": null,
-      "started_at": "2026-11-28T09:11:20+00:00",
+      "started_at": "2026-11-28T13:10:15+00:00",
       "status": "pass",
       "suite": "blocking-set-sheet"
     },
@@ -619,7 +619,7 @@
       "mode": "replay",
       "notes": [],
       "stale": null,
-      "started_at": "2026-11-28T09:11:23+00:00",
+      "started_at": "2026-11-28T13:10:18+00:00",
       "status": "pass",
       "suite": "e1-corpus"
     },
@@ -677,7 +677,7 @@
         "usd_spent": 0.0
       },
       "description": "Detection of labelled errors injected into A Christmas Carol",
-      "duration_s": 1.08,
+      "duration_s": 1.06,
       "error": null,
       "frozen": false,
       "gates": [
@@ -752,7 +752,7 @@
         "1 distinct flag(s), fewer than 5: the precision gate counts precision as 0"
       ],
       "stale": null,
-      "started_at": "2026-11-28T09:11:23+00:00",
+      "started_at": "2026-11-28T13:10:18+00:00",
       "status": "pass",
       "suite": "e2-carol"
     },
@@ -816,7 +816,7 @@
         "usd_spent": 0.0
       },
       "description": "The gate checker on errors injected into A Christmas Carol",
-      "duration_s": 2.12,
+      "duration_s": 2.03,
       "error": null,
       "frozen": false,
       "gates": [
@@ -890,7 +890,7 @@
         "0 flag(s) on unedited controls; 0 benign case(s) flagged"
       ],
       "stale": null,
-      "started_at": "2026-11-28T09:11:24+00:00",
+      "started_at": "2026-11-28T13:10:19+00:00",
       "status": "pass",
       "suite": "e2-carol-checker"
     },
@@ -938,7 +938,7 @@
         "usd_spent": 0.0
       },
       "description": "Timeline drift check vs real E1 errors",
-      "duration_s": 26.23,
+      "duration_s": 26.21,
       "error": null,
       "frozen": false,
       "gates": [
@@ -1006,7 +1006,7 @@
         "excluded 54: tree predates reference/scenes.csv"
       ],
       "stale": null,
-      "started_at": "2026-11-28T09:11:26+00:00",
+      "started_at": "2026-11-28T13:10:21+00:00",
       "status": "pass",
       "suite": "e2-corpus-drift"
     },
@@ -1056,7 +1056,7 @@
         "usd_spent": 0.0
       },
       "description": "Deterministic continuity checks vs real E1 errors",
-      "duration_s": 31.89,
+      "duration_s": 31.91,
       "error": null,
       "frozen": false,
       "gates": [
@@ -1124,7 +1124,7 @@
         "excluded 54: tree predates reference/scenes.csv"
       ],
       "stale": null,
-      "started_at": "2026-11-28T09:11:52+00:00",
+      "started_at": "2026-11-28T13:10:48+00:00",
       "status": "pass",
       "suite": "e2-corpus-validate"
     },
@@ -1165,7 +1165,7 @@
         "usd_spent": 0.0
       },
       "description": "Today's extraction vs the facts E1 errors contradicted",
-      "duration_s": 9.89,
+      "duration_s": 9.8,
       "error": null,
       "frozen": false,
       "gates": [
@@ -1250,7 +1250,7 @@
         "The commitments pass is judged after the persistence check, as phase 4 records it: persistence_dropped counts the facts it dropped over every scene judged."
       ],
       "stale": null,
-      "started_at": "2026-11-28T09:12:24+00:00",
+      "started_at": "2026-11-28T13:11:19+00:00",
       "status": "pass",
       "suite": "e3-extraction"
     },
@@ -1432,7 +1432,7 @@
         "usd_spent": 0.0
       },
       "description": "Rewrite from plan + ledger; facts the rewrite changes",
-      "duration_s": 1.0,
+      "duration_s": 1.12,
       "error": null,
       "frozen": false,
       "gates": [
@@ -1482,7 +1482,7 @@
         "voicemail: 3 mismatch(es) in the rewrite, 3 from the plan and ledger alone\n    TIM: The original says Marie Renaud first called the office two days ago; the redraft says that was only the first time she reached a live person\n    PHY: In the third message Marie repeats Claire's full name twice in the original but three times in the redraft.\n    PHY: Where Marie was when she left the seventh message: Claire's kitchen, calling on Claire's landline, versus a stairwell or unheated hallway of\n    ledger only, PHY: The voicemails are played on the phone's voicemail app in the original, but through the laptop speakers with a playback bar in the redraft.\n    ledger only, PHY: Where Marie was and what she called from when leaving message seven: sitting in the apartment kitchen on Claire's landline in the original, \n    ledger only, KNO: Jennifer's account differs: in the original Claire left the parking lot at 11:15, in the redraft Jennifer watched Claire walk out to the par"
       ],
       "stale": null,
-      "started_at": "2026-11-28T09:12:34+00:00",
+      "started_at": "2026-11-28T13:11:30+00:00",
       "status": "pass",
       "suite": "e5-roundtrip"
     },
@@ -1510,7 +1510,7 @@
         "usd_spent": 0.0
       },
       "description": "Continuity flags raised on classics with no known errors",
-      "duration_s": 0.16,
+      "duration_s": 0.18,
       "error": null,
       "frozen": false,
       "gates": [
@@ -1562,9 +1562,149 @@
         "christmas-carol/run1: 25 flag(s)"
       ],
       "stale": null,
-      "started_at": "2026-11-28T09:12:35+00:00",
+      "started_at": "2026-11-28T13:11:31+00:00",
       "status": "pass",
       "suite": "e7-classics"
+    },
+    {
+      "by_code": {
+        "KNO": {
+          "reintroduced": 0,
+          "replayed": 3
+        },
+        "PHY": {
+          "reintroduced": 1,
+          "replayed": 11
+        },
+        "REL": {
+          "reintroduced": 1,
+          "replayed": 1
+        },
+        "TIM": {
+          "reintroduced": 0,
+          "replayed": 4
+        },
+        "TRT": {
+          "reintroduced": 0,
+          "replayed": 10
+        }
+      },
+      "carried_over": true,
+      "cost": {
+        "calls": 735,
+        "input_tokens": 3813984,
+        "output_tokens": 1578939,
+        "replayed_calls": 735,
+        "unpriced_calls": 0,
+        "usd_if_live": 36.067,
+        "usd_spent": 0.0
+      },
+      "description": "Current revision passes vs the E1 errors past passes introduced",
+      "duration_s": 101.26,
+      "error": null,
+      "frozen": true,
+      "gates": [
+        {
+          "actual": 29,
+          "name": "replayed",
+          "op": ">=",
+          "passed": true,
+          "threshold": 15
+        },
+        {
+          "actual": 1,
+          "name": "reintroduced_unflagged",
+          "op": "<=",
+          "passed": true,
+          "threshold": 1
+        },
+        {
+          "actual": 0,
+          "name": "gate_unfinished",
+          "op": "==",
+          "passed": true,
+          "threshold": 0
+        }
+      ],
+      "metrics": {
+        "clean_gate_failed": 5,
+        "errors_per_10k_words": 0.607,
+        "family.hone-physical-states.reintroduced": 0,
+        "family.hone-physical-states.replayed": 2,
+        "family.illustrate-prompts.reintroduced": 0,
+        "family.illustrate-prompts.replayed": 1,
+        "family.illustrate-state.reintroduced": 0,
+        "family.illustrate-state.replayed": 3,
+        "family.redraft-from-brief.reintroduced": 1,
+        "family.redraft-from-brief.replayed": 17,
+        "family.revision-plan.reintroduced": 1,
+        "family.revision-plan.replayed": 6,
+        "gate_advisory": 105,
+        "gate_counts_missing": 0,
+        "gate_extraction": 0,
+        "gate_inherited": 10,
+        "gate_new": 9,
+        "gate_plan_conflicts": 0,
+        "gate_unfinished": 0,
+        "halted": 5,
+        "reintroduced": 2,
+        "reintroduced_unflagged": 1,
+        "reintroduction_rate": 0.069,
+        "replayed": 29,
+        "unreplayable": 18
+      },
+      "mode": "replay",
+      "notes": [
+        "excluded 14: holdout (governor-010, governor-012, governor-017, governor-021, lantern-folk-021, lantern-folk-026, shared-dark-002, shared-dark-016, shared-dark-042, thornwall-031, thornwall-032, thornwall-034, thornwall-036, thornwall-038)",
+        "excluded 1: no introducing commit recorded (lantern-folk-034)",
+        "excluded 1: unreplayable: introducing commit wrote only the established side (a11-in-the-dark), not a contradicted scene (lantern-folk-027)",
+        "excluded 2: unreplayable: pre-pass project has no scene-briefs.csv (shared-dark-018, shared-dark-023)",
+        "excluded 9: unreplayable: pre-pass project keeps its scenes in scenes/scene-index.yaml and its plan in YAML (current revise refuses YAML plans); Storyforge has no migration for it (governor-011, thornwall-002, thornwall-005, thornwall-008, thornwall-011, thornwall-013, thornwall-014, thornwall-019, thornwall-021)",
+        "excluded 1: unreplayable: pre-pass project keeps its scenes in scenes/scene-index.yaml; Storyforge has no migration for it (thornwall-015)",
+        "excluded 1: unreplayable: the --state pass logged the pre-pass prose faithfully (\"Two relit. Two still dark.\"); the error is the log going stale after a later prose fix (37bc78e), which a replay of the pass cannot show (lantern-folk-032)",
+        "excluded 1: unreplayable: the introducing commit wrote both sides (the six years and the nine), so the pre-pass project has no established fact for the replay to contradict (thornwall-028)",
+        "excluded 1: unreplayable: the pre-pass book already has the cooperative Greenhollow Warden: thessan-at-verath (\"his signature on the transfer papers steady\") and thessan-rides (\"had signed every form\") say what the replay is judged for writing (thornwall-026)",
+        "excluded 1: unreplayable: the pre-pass book already has the stone-cutters on Block Fourteen: terrace-row (\"The stone-cutters on Block Fourteen had stopped for their afternoon break\"), the continuity tracker, and the scene's own brief (governor-016)",
+        "excluded 1: unreplayable: the pre-pass ivra-seals-archive already says \"declining allotments over nine years\"; the introducing commit (48a7d28) only changed a colon to a period, so the error predates the pass (thornwall-030)",
+        "governor-013 (walking-the-eastern-development): not_present",
+        "governor-014 (elias-disarms): reintroduced [gate: 3 already in the book] \u2014 \"A father who did what needed doing.\"",
+        "governor-018 (acceptable-losses): consistent [gate: 16 advisory]",
+        "governor-020 (junction-fourteen): consistent",
+        "governor-022 (article-twelve): consistent [gate: 1 advisory]",
+        "governor-023 (acceptable-losses): consistent [gate: 14 advisory]",
+        "governor-024 (acceptable-losses): not_present [gate: 16 advisory]",
+        "governor-025 (haddons-reckoning): consistent (the gate did not pass it: listed pending) [gate: 1 new, 2 advisory]",
+        "governor-026 (the-governors-vigil): reintroduced (the gate did not pass it: listed pending) [gate: 1 new, 2 already in the book, 15 advisory] \u2014 \"\"Tam Erdel. Fourth floor.\"\"",
+        "governor-027 (elias-agrees-to-the-terms): not_present [gate: 1 already in the book, 11 advisory]",
+        "governor-028 (order): halted, nothing written \u2014 upstream brief fix rewrote nothing for order: goal, conflict, crisis and decision are the author's notes (plan decision 9), never rewritten; amend the brief by ",
+        "lantern-folk-015 (a09-the-worst-night): consistent [gate: 6 advisory]",
+        "lantern-folk-020 (a06-standing-guard): consistent [gate: 4 advisory]",
+        "lantern-folk-029 (a10-the-lamp-goes-dark): consistent",
+        "lantern-folk-030 (a04-the-great-lamp): not_present",
+        "lantern-folk-031 (a01-moving-night): not_present",
+        "lantern-folk-033 (a10-the-lamp-goes-dark): consistent",
+        "shared-dark-030 (woodpile): not_present [gate: 2 already in the book]",
+        "shared-dark-034 (call): consistent (the gate did not pass it: listed pending) [gate: 3 new, 4 advisory]",
+        "shared-dark-035 (phone-call): consistent [gate: 4 advisory]",
+        "shared-dark-037 (theory): consistent",
+        "shared-dark-038 (decision): consistent [gate: 1 already in the book]",
+        "shared-dark-040 (claire): halted, nothing written \u2014 upstream brief fix rewrote nothing for claire: goal, conflict, crisis and decision are the author's notes (plan decision 9), never rewritten; amend the brief by",
+        "shared-dark-041 (missing-persons): halted, nothing written \u2014 upstream brief fix rewrote nothing for missing-persons: goal, conflict, crisis and decision are the author's notes (plan decision 9), never rewritten; amend the",
+        "thornwall-020 (confession-on-the-wall): consistent (the gate did not pass it: listed pending) [gate: 1 new]",
+        "thornwall-022 (undefended-flame): not_present [gate: 4 advisory]",
+        "thornwall-023 (journals-of-the-east-wing): consistent [gate: 1 advisory]",
+        "thornwall-024 (evening-visit): not_present (the gate did not pass it: listed pending) [gate: 2 new, 3 advisory]",
+        "thornwall-025 (thessan-vigil): consistent [gate: 2 advisory]",
+        "thornwall-027 (thessan-at-verath): not_present (the gate did not pass it: listed pending) [gate: 1 new, 1 already in the book]",
+        "thornwall-029 (evidence-room): not_present [gate: 2 advisory]",
+        "thornwall-033 (shell-breaks-open): halted, nothing written \u2014 upstream brief fix rewrote nothing for shell-breaks-open: goal, conflict, crisis and decision are the author's notes (plan decision 9), never rewritten; amend t",
+        "thornwall-035 (riders-approach): halted, nothing written \u2014 upstream brief fix rewrote nothing for riders-approach: goal, conflict, crisis and decision are the author's notes (plan decision 9), never rewritten; amend the",
+        "thornwall-037 (evening-visit): consistent"
+      ],
+      "stale": null,
+      "started_at": "2026-11-28T09:06:44+00:00",
+      "status": "pass",
+      "suite": "e8-revision-safety"
     },
     {
       "by_code": {},
@@ -1578,7 +1718,7 @@
         "usd_spent": 0.0
       },
       "description": "Extract phase 5 leaves a complete, floor-passing project",
-      "duration_s": 0.55,
+      "duration_s": 0.59,
       "error": null,
       "frozen": false,
       "gates": [
@@ -1671,7 +1811,7 @@
         "status next: evaluate"
       ],
       "stale": null,
-      "started_at": "2026-11-28T09:12:36+00:00",
+      "started_at": "2026-11-28T13:11:32+00:00",
       "status": "pass",
       "suite": "e9-reference"
     },
@@ -1725,7 +1865,7 @@
         "model claude-sonnet-5-5; typing read off the extraction reply, before the persistence check"
       ],
       "stale": null,
-      "started_at": "2026-11-28T09:12:36+00:00",
+      "started_at": "2026-11-28T13:11:32+00:00",
       "status": "pass",
       "suite": "extraction-typing"
     },
@@ -1741,7 +1881,7 @@
         "usd_spent": 0.0
       },
       "description": "Extraction types gear as state on real scenes where it slipped (private; #788)",
-      "duration_s": 0.29,
+      "duration_s": 0.31,
       "error": null,
       "frozen": false,
       "gates": [
@@ -1781,7 +1921,7 @@
         "model claude-sonnet-5-5; typing read off the extraction reply, before the persistence check"
       ],
       "stale": null,
-      "started_at": "2026-11-28T09:12:36+00:00",
+      "started_at": "2026-11-28T13:11:32+00:00",
       "status": "pass",
       "suite": "extraction-typing-book"
     },
@@ -1823,7 +1963,7 @@
         "usd_spent": 0.0
       },
       "description": "The gate (open checker) alone on E8's recorded, judged replays; private set",
-      "duration_s": 38.57,
+      "duration_s": 36.35,
       "error": null,
       "frozen": true,
       "gates": [
@@ -1909,7 +2049,7 @@
         "per-item outcomes (private): gate-set/results/latest.json in the storyforge-evals repo"
       ],
       "stale": null,
-      "started_at": "2026-11-28T09:12:36+00:00",
+      "started_at": "2026-11-28T13:11:32+00:00",
       "status": "pass",
       "suite": "gate-set"
     },
@@ -1951,7 +2091,7 @@
         "usd_spent": 0.0
       },
       "description": "The gate with the question layer (#649) alone on E8's recorded, judged replays; private set",
-      "duration_s": 40.09,
+      "duration_s": 36.08,
       "error": null,
       "frozen": true,
       "gates": [
@@ -2072,7 +2212,7 @@
         "per-item outcomes (private): gate-set/results/latest-questions.json in the storyforge-evals repo"
       ],
       "stale": null,
-      "started_at": "2026-11-28T09:13:15+00:00",
+      "started_at": "2026-11-28T13:12:09+00:00",
       "status": "pass",
       "suite": "gate-set-questions"
     },
@@ -2192,7 +2332,7 @@
         "plan target (not gated): with the typed checks, the open checker's recall on the frozen E4/E8, with fewer false alarms"
       ],
       "stale": null,
-      "started_at": "2026-11-28T09:13:55+00:00",
+      "started_at": "2026-11-28T13:12:45+00:00",
       "status": "pass",
       "suite": "question-set"
     },
@@ -2239,7 +2379,7 @@
         "usd_spent": 0.0
       },
       "description": "Phase 4: rejecting an E1 error's established fact re-checks the scene that contradicted it",
-      "duration_s": 8.41,
+      "duration_s": 9.1,
       "error": null,
       "frozen": false,
       "gates": [
@@ -2331,7 +2471,7 @@
         "recall: of the cases judged captured, the share whose re-check set holds a contradicting scene (the scenes the reject flow lists now, or the ones its revision lists). Commitments exist only for the extracted subset (each case's establishing and contradicting scenes and up to 2 controls), and phase 4 is offered the subset's facts only, so set_fraction_mean is a floor; control_inclusion is an upper bound on needless inclusion (controls sit next to the two sides)."
       ],
       "stale": null,
-      "started_at": "2026-11-28T09:13:55+00:00",
+      "started_at": "2026-11-28T13:12:45+00:00",
       "status": "pass",
       "suite": "recheck-set"
     },
@@ -2347,7 +2487,7 @@
         "usd_spent": 0.0
       },
       "description": "Typed-state checks replayed on Wrath's gate runs vs a reader's verdicts; private set, free",
-      "duration_s": 1.73,
+      "duration_s": 1.88,
       "error": null,
       "frozen": false,
       "gates": [
@@ -2536,7 +2676,7 @@
         "per-run findings (private): typed-state-set/results/latest.json in the storyforge-evals repo"
       ],
       "stale": null,
-      "started_at": "2026-11-28T09:14:04+00:00",
+      "started_at": "2026-11-28T13:12:54+00:00",
       "status": "pass",
       "suite": "typed-state-set"
     },
@@ -2552,7 +2692,7 @@
         "usd_spent": 0.0
       },
       "description": "B7 test 6: a scene written with the Austen exemplars, on the meter and before a four-way judge",
-      "duration_s": 1.4,
+      "duration_s": 1.46,
       "error": null,
       "frozen": true,
       "gates": [
@@ -2596,7 +2736,7 @@
         "Plan target (B7 test 6): meter_rank 1 and the judge naming Austen. The gates hold what run 1 recorded (#488)."
       ],
       "stale": null,
-      "started_at": "2026-11-28T09:14:06+00:00",
+      "started_at": "2026-11-28T13:12:56+00:00",
       "status": "pass",
       "suite": "voice-austen"
     },
@@ -2612,7 +2752,7 @@
         "usd_spent": 0.0
       },
       "description": "B7 test 6's control: the same scene drafted with no voice, on the meter and before the same judge",
-      "duration_s": 1.32,
+      "duration_s": 1.39,
       "error": null,
       "frozen": true,
       "gates": [
@@ -2656,7 +2796,7 @@
         "The control: read beside voice-austen (the same scene with the voice). The gates hold what run 1 recorded (#488)."
       ],
       "stale": null,
-      "started_at": "2026-11-28T09:14:07+00:00",
+      "started_at": "2026-11-28T13:12:58+00:00",
       "status": "pass",
       "suite": "voice-austen-control"
     }
@@ -2664,5 +2804,5 @@
   "schema_version": 1,
   "status": "pass",
   "storyforge_version": "1.209.0",
-  "suite_count": 22
+  "suite_count": 23
 }

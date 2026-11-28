@@ -131,11 +131,11 @@ def _record_frozen_any(tmp_path, name='e4'):
 # --- frozen suites -----------------------------------------------------------
 
 def test_the_real_frozen_suites():
-    """E4 (#645; E8 retired, #788), and the blocking set, recorded once and
+    """E4 and E8 (#645), and the blocking set, recorded once and
     frozen (#646), with the stage sheet on it (#647), and the gate set in both
     configurations (#677), and writing in the Austen voice (#654)."""
     frozen = {s.name for s in harness.discover(eval_run.SUITES_DIR) if s.frozen}
-    assert frozen == {'e4-generation', 'blocking-set',
+    assert frozen == {'e4-generation', 'e8-revision-safety', 'blocking-set',
                       'blocking-set-sheet', 'gate-set', 'gate-set-questions',
                       'voice-austen', 'voice-austen-control'}
 

@@ -32,7 +32,7 @@ suite's, in this order:
 | `stale` | a **frozen** suite whose only cassette failures are misses: a request changed since it was recorded. No measurement, nothing spent, by policy. An exception the suite raised after the miss is kept as `stale_exception` (with `stale_traceback`) and printed, with the first miss | `0` |
 | `pass` | every gate held | `0` |
 
-**Stale is not a failure.** A prompt change is expected to make E4
+**Stale is not a failure.** A prompt change is expected to make E4 and E8
 stale, and the run (and CI) stays green on it: a run whose worst suite is
 stale reports `status=STALE` and exits `0`. Read the report (or the
 `[STALE]` lines and the `stale (frozen, ...)` total line) to see which. A
@@ -54,8 +54,9 @@ request, so a one-line extraction prompt change re-recorded every Opus
 checker call), and each was recorded as three runs. What they found, the
 pilot's real sessions also find. So:
 
-- **E8 is retired** as a suite (its prose is frozen in the gate set, which is
-  built from E8's recordings, kept for that). E6 no longer spreads E4 or E8.
+- **E8 stays, frozen** (Ben kept it after #791 re-recorded it, 2026-11-28):
+  re-recorded only when a decision depends on it. Its prose is also frozen in
+  the gate set, which is built from its recordings. E6 no longer spreads E4.
 - **E4 is a one-run end-to-end check** of Act 1's first `e4.SCENES` scenes:
   drafting, the gate and its fix together, recorded before a milestone.
 - **The gate set pins extraction** (`gate_set.runner`, `PINS_DIR`): each item's
@@ -81,8 +82,7 @@ Part E):
 - **Fixed labelled sets are the default.** A new suite measures a tool against
   fixed inputs with known answers, so a change in the number is a change in
   the tool. Deterministic checks are code: they get unit tests, not a suite.
-- **E4 is frozen** (`Suite(..., frozen=True)`; E8 was too until it was
-  retired, #788), as are the private sets
+- **E4 and E8 are frozen** (`Suite(..., frozen=True)`), as are the private sets
   (blocking set, gate set) and `voice-austen`. `auto` and `record`
   replay them; a miss marks them `stale` and spends nothing. They are
   re-recorded only when a decision depends on them, by name, as one run
@@ -113,9 +113,9 @@ Part E):
 - **The continuity checks (#648) are code**, tested in
   `tests/test_continuity.py`; their precision on a real book is measured,
   free, by `typed-state-set` (#744, below). The gate now reads each scene's
-  typed state (one more call), so E4's gate runs miss on it and stay
-  `stale` until it is recorded again (one run, before a milestone, #788; E8,
-  then also stale, is retired).
+  typed state (one more call), so E4's gate runs missed on it and stay
+  `stale` until it is recorded again (one run, before a milestone, #788;
+  E8 was re-recorded at three runs in #791).
 - **Monthly budget.** `evals/config.json` sets `monthly_budget_usd` ($25 when
   the file is absent; a file that doesn't give a non-negative number refuses
   the run). Every live call the cassette makes is appended to the eval spend
@@ -703,8 +703,9 @@ to a model `costs.py` has no price for (they are costed at sonnet rates).
 `evals/fixtures/e6/run2` and `run3` are two more independent recordings of
 the paid suites, beside the default ones (run 1).
 `python3 evals/consistency.py` replays all three and writes the per-metric
-spread to `evals/e6/spread.json` for E2 and E3 (E4 and E8 left E6 at #788:
-E8 retired, E4 one run; their spreads are in the status doc). Like any
+spread to `evals/e6/spread.json` for E2, E3 and E8 (and each E8 case's
+outcome per run to `evals/e6/e8-cases.json`; E4 left E6 at #788, being one
+run now: its spread is in the status doc). Like any
 recording they replay only while the
 requests match, so a prompt change since they were recorded is a miss;
 they are not re-recorded on every change (see `evals/e6/__init__.py`).

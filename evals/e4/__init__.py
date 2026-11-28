@@ -8,7 +8,7 @@ and its findings were the kind the pilot's real sessions find; the gate's
 recall is measured on frozen prose by the gate set (`evals/gate_set`).
 
 The test text is Act 1 of shared-dark (decision 7) at the commit E5 pins, so
-E1, E4 and E5 share a world. Those scenes' prose is removed, then
+E1, E4, E5 and E8 share a world. Those scenes' prose is removed, then
 the scenes are drafted in reading order the way ``storyforge write``
 drafts them: one shared, cached system context, ``cmd_write._build_prompt``
 with briefs, each prompt built after the scenes before it exist, so a scene's
