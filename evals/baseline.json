@@ -2091,7 +2091,7 @@
         "usd_spent": 0.0
       },
       "description": "The gate with the question layer (#649) alone on E8's recorded, judged replays; private set",
-      "duration_s": 132.62,
+      "duration_s": 124.35,
       "error": null,
       "frozen": true,
       "gates": [
@@ -2208,12 +2208,11 @@
         "labels are E8's Opus judge on one known error per item: a stop for another reason is not scored (stopped_* counts it), and recall_per_case weighs each case the same",
         "each case gated with its own fact in the ledger (facts.json; recall_seeded); gated without one (its book doesn't state the fact outside the gated scene; why_none): lantern-folk-020, thornwall-020, thornwall-024",
         "seeded but not asked (the question layer didn't select the fact: its subject not in the scene, or past the cap; recall_asked leaves them out) (9): governor-022-738e063a, governor-024-15d53afc, governor-024-c453ca99, governor-025-2843c7b4, governor-025-b424ddde, governor-025-bd11f626, governor-025-d6f16ff2, shared-dark-040-ab321575, shared-dark-041-795f038c",
-        "facts.json entries for cases not run (renamed or dropped?): governor-026",
         "extraction pinned (#788): 73 item(s) read their pin, 0 extracted and pinned this run",
         "per-item outcomes (private): gate-set/results/latest-questions.json in the storyforge-evals repo"
       ],
       "stale": null,
-      "started_at": "2026-11-28T21:53:04+00:00",
+      "started_at": "2026-11-28T22:02:59+00:00",
       "status": "pass",
       "suite": "gate-set-questions"
     },

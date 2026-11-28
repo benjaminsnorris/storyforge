@@ -57,8 +57,8 @@ FLOORS: dict[str, float | None] = {
     # old runs' 0.48-0.65) and recall fell 2 of 46 (the old runs' low end);
     # not attributed to one change.
     # 2026-11-28: governor-026 left the run items (E8 now excludes it: its
-    # pre-pass book already has the error; 2 positives, 2 controls, all
-    # caught or stopped), and topped up after #795/#796's question wording
+    # pre-pass book already has the error; 2 positives and 2 controls;
+    # its facts.json entry removed too), and topped up after #795/#796's question wording
     # ($0.26, run 1 only). 44 positives; one more miss, shared-dark-040,
     # still answered `yes` but quoting another "eleven nights" line than
     # the labelled one (noise in which line is quoted)
