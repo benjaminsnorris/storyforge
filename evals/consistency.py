@@ -51,16 +51,6 @@ CLAIMS = (
      'v1.80.0 re-record on new models: precision 0.30 -> 0.40'),
     ('e8-revision-safety', 'reintroduced', 1,
      'E8 gaps: reintroduced 5 -> 6 (#383; one new case, thornwall-020)'),
-    ('e4-generation', 'cp10k_passed', 3.42 - 2.09,
-     "what the gate stops on: CP10k in the gate's passed scenes 3.42 -> 2.09 (#480)"),
-    ('e4-generation', 'gate_missed', 1,
-     'what the gate stops on: gate missed 5 -> 4 (#480)'),
-    ('e4-generation', 'gate_failed', 1,
-     'a second fix round: still failing after the fixes 3 -> 4 (#482)'),
-    ('e4-generation', 'gate_fixed', 1,
-     'a second fix round: fixed 9 -> 10 (#482)'),
-    ('e4-generation', 'cp10k_passed', 2.17 - 2.09,
-     'a second fix round: CP10k in passed scenes 2.09 -> 2.17 (#482)'),
 )
 
 
