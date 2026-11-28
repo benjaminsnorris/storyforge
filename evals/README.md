@@ -311,7 +311,9 @@ scene and a verdict on one known error, an E1 `tool-introduced` case.
   every replay of a case in `e8.EXCLUDED_CASES` (E8 doesn't replay those;
   for most, the pre-pass book already has the error). `validate` checks the
   stored roles against this rule. Built 2026-11-09: 351 items, 46 positives
-  over 15 cases (TRT 20, TIM 14, PHY 8, KNO 3, REL 1; no WLD), 31 controls.
+  over 15 cases (TRT 20, TIM 14, PHY 8, KNO 3, REL 1; no WLD), 31 controls;
+  44 over 14 (PHY 6) and 29 since 2026-11-28, when E8 excluded governor-026
+  and its items went `spare`.
 - **Measured.** Each run item's pre-pass book is materialized
   (`e8.prepare`, so the corpus books must be cloned as for E8), the prose
   written in and gated once (`gate.gate_scene`, no fix loop, `before` the
