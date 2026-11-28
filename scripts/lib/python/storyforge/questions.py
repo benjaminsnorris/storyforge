@@ -1175,10 +1175,20 @@ def held_entering(rows: list[dict], ids, scene_id: str, order: dict[str, int],
     return out
 
 
+#: #795: what a promised registry fact's question adds. The fact is set up
+#: in the scene (the gate blocks a broken one, `gate.SET_UP_HERE`), and its
+#: id and statement carry the planner's emphasis: E4 run 2's `bench` (#784
+#: recordings) showed the partnership as both personal and operational and
+#: was found not to establish "the partnership is now explicitly personal
+#: as well as operational" because it never said so outright
+SUBSTANCE = ('Ask it of the substance, not the wording: words in it such as '
+             '"explicitly", "clearly", "now" or "finally" are the planner\'s emphasis, not words '
+             'the scene must say, and a scene that shows it establishes it without stating it.')
+
 _PROMISE_ASKS = {
     'item': 'The brief\'s {field}: "{text}"\n   Question: Does this scene deliver it?',
     'promised': 'The brief has the scene establish: "{text}"\n   Question: Does this scene '
-                'establish it?',
+                'establish it? ' + SUBSTANCE,
     'planned': 'The brief plans (the scene may depart from it): "{text}"\n   Question: Does '
                'this scene establish it?',
 }

@@ -1124,6 +1124,27 @@ class TestPromises:
         assert "The brief's key_actions: \"Mara slams the door\"" in asked[0]
         assert 'must:' not in asked[0]
 
+    def test_a_promised_fact_is_asked_of_its_substance_not_its_wording(self):
+        """#795: E4 run 2's `bench` (#784 recordings) was found not to set up
+        a fact the ledger sets up there (`gate.SET_UP_HERE`, blocking)
+        because it never said "explicitly"; the question now says such
+        words are the planner's emphasis."""
+        bench = questions.Promise(
+            'promised', 'partnership-explicitly-personal-and-operational', 'knowledge_out',
+            'Maren and Hank have exchanged numbers and made physical contact without pulling '
+            'away; the partnership is now explicitly personal as well as operational',
+            'Maren and Hank have exchanged numbers and made physical contact without pulling '
+            'away; the partnership is now explicitly personal as well as operational')
+        prompt = questions.build_promise_prompt('bench', 'Neither of them let go.',
+                                                [bench, P_ITEM, P_PLAN])
+        block = prompt.split('1. ', 1)[1].split('\n\n2. ')[0]
+        assert block.startswith('The brief has the scene establish: "Maren and Hank')
+        assert block.endswith('Does this scene establish it? ' + questions.SUBSTANCE)
+        assert '"explicitly"' in questions.SUBSTANCE and 'not the wording' in questions.SUBSTANCE
+        # only the promised fact's question: a brief item and a planned fact
+        # are not set up here, and are asked as before
+        assert prompt.count(questions.SUBSTANCE) == 1
+
     def test_two_noes_break_a_promise(self):
         r, _ = self._ask([P_ITEM, P_FACT, P_PLAN],
                          lambda a, n: [ans(i, 'no', why='left out') for i in range(1, n + 1)])
