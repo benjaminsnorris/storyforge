@@ -400,8 +400,9 @@ def test_every_excluded_case_is_a_real_case():
 
 def test_cases_whose_pre_pass_book_carries_the_error_are_excluded():
     """#614: governor-016, thornwall-026 and thornwall-030 write what the
-    pre-pass book already says; they are excluded with why, never replayed."""
-    for case_id in ('governor-016', 'thornwall-026', 'thornwall-030'):
+    pre-pass book already says; they are excluded with why, never replayed.
+    governor-026 too (found in the #791 re-record)."""
+    for case_id in ('governor-016', 'thornwall-026', 'thornwall-030', 'governor-026'):
         assert case_id in e8.EXCLUDED_CASES
         assert 'pre-pass' in e8.EXCLUDED_CASES[case_id]
         with pytest.raises(LookupError, match='pre-pass'):
