@@ -1466,6 +1466,76 @@ def _plan_conflict(quote: str, phrases: list[str | Scripted], cast: Cast) -> str
     return next((n for n in notes if n.startswith('speaker not')), notes[0])
 
 
+#: The brief fields that state facts the prose must carry (#801), whose time
+#: counts (`_time_counts`) a timeline contradiction may come from
+_STATED_FIELDS = ('physical_state_in', 'physical_state_out', 'knowledge_in',
+                  'knowledge_out', 'key_actions', 'outcome')
+
+
+def _numbers(text: str) -> list[tuple[int, int]]:
+    """Each number `text` states, as (value, end offset): digits, a number
+    word ("nine", "twenty") or an ordinal ("ninth", "9th"). Compound
+    words count word by word ("twenty three" is 20 and 3)."""
+    from storyforge.continuity import _ORDINALS, _SMALL, _TENS
+    words = {**_SMALL, **_TENS, **_ORDINALS}
+    out = []
+    for m in re.finditer(r'\b(\d+)(?:st|nd|rd|th)?\b|\b([a-z]+)\b', text.lower()):
+        if m.group(1):
+            out.append((int(m.group(1)), m.end()))
+        elif m.group(2) in words:
+            out.append((words[m.group(2)], m.end()))
+    return out
+
+
+def _time_unit(word: str) -> float | None:
+    """The length in days of a time unit `word` ("nights" 1, "week" 7), so
+    a day and a night are the same unit; None for any other word."""
+    from storyforge.continuity import _UNITS
+    w = word.lower()
+    return _UNITS.get(w, _UNITS.get(w[:-1]) if w.endswith('s') else None)
+
+
+def _time_counts(text: str) -> set[tuple[int, float]]:
+    """The time counts `text` states, as (number, unit in days): a number
+    (`_numbers`) followed within two words by a time unit ("captivity 9+
+    days", "nine long nights")."""
+    out = set()
+    for n, end in _numbers(text):
+        for word in re.findall(r'[a-z]+', text[end:].lower())[:3]:
+            unit = _time_unit(word)
+            if unit is not None:
+                out.add((n, unit))
+                break
+    return out
+
+
+def _brief_states(f: Finding, scene: dict[str, str]) -> str | None:
+    """Why a timeline contradiction comes from the brief (#801), for the
+    report, or None: the brief field and item that state the count it is
+    about. A brief item in `_STATED_FIELDS` states a time count
+    (`_time_counts`: "captivity 9+ days"), and the finding's quote states
+    the same number and a time unit of the same length ("this is the ninth
+    time ... the long darks are nights"), and its explanation names the
+    number. claires-cold (E4, 2026-11-28): the brief's "captivity 9+ days"
+    made the drafter write the ninth night; the book has her nine days
+    missing three days later, the open checker called the prose a
+    contradiction, and the fix, which can't change a brief, failed. Only
+    time counts are traced: any other count goes to the fix as before."""
+    if f.code != 'TIM':
+        return None
+    from storyforge.must import items
+    quoted = {n for n, _ in _numbers(f.scene_quote)}
+    units = {u for w in re.findall(r'[a-z]+', f.scene_quote.lower())
+             if (u := _time_unit(w)) is not None}
+    explained = {n for n, _ in _numbers(f.explanation)}
+    for col in _STATED_FIELDS:
+        for item in items(scene.get(col) or ''):
+            if any(n in quoted and n in explained and unit in units
+                   for n, unit in _time_counts(item.text)):
+                return f'the brief\'s {col} states it: "{item.text}"'
+    return None
+
+
 def _is_plan_conflict(quote: str, phrases: list[str | Scripted], cast: Cast) -> bool:
     """Whether a contradiction's `quote` is the brief's own words: the
     quote lies within a scripted phrase, or a scripted phrase makes up at
@@ -1906,7 +1976,9 @@ def _classify(result: GateResult, project_dir: str, before: Snapshot | None,
     source.
 
     Plan conflict: its words are the brief's own (`_is_plan_conflict`;
-    a split line's speech tags must fit the speaker the brief names).
+    a split line's speech tags must fit the speaker the brief names), or
+    it is a timeline contradiction about a time count a brief state field
+    gives (`_brief_states`, #801).
 
     Broken promises and unverified findings are neither. A broken promise,
     verified or not, is `advisory` (#642) unless it is of a beat the brief
@@ -1955,7 +2027,7 @@ def _classify(result: GateResult, project_dir: str, before: Snapshot | None,
             cast = _cast(project_dir)
             _warn_once(cast.warnings)
             phrases = _brief_lines(project_dir, result.scene_id, cast)
-        note = _plan_conflict(f.scene_quote, phrases, cast)
+        note = _plan_conflict(f.scene_quote, phrases, cast) or _brief_states(f, scene)
         if note is not None:
             result.plan_conflicts.append(f)
             result.speaker_notes.append((f, note))
