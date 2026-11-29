@@ -839,8 +839,8 @@ class _Readings(_Book):
     """`_Book` whose open checker finds `per_run[i]` on its i-th gate run
     (each run makes `GATE_READINGS` readings), the last one after."""
 
-    def __init__(self, *per_run):
-        super().__init__()
+    def __init__(self, *per_run, resolved=None):
+        super().__init__(resolved=resolved)
         self.per_run = list(per_run)
 
     def __call__(self, path, body, **k):
@@ -1019,3 +1019,51 @@ class TestFreshOpenReading:
                                     check_model='m', fixer=_fixer(PROSE))
         assert out.reextraction is not None
         assert book.calls.count('open') == gate.GATE_READINGS
+
+    def test_a_carried_finding_with_no_words_gives_way_to_a_verified_fresh_one(
+            self, unasked, tmp_path):
+        # #804's re-review RR-2: asked again, it is still there but the
+        # asking gave no words of the fixed prose; the fresh reading places it
+        book = _Readings([_lamp()], [_lamp()],
+                         resolved=lambda n: [ans(1, 'yes', 'nowhere in it', 'still')])
+        fixed = PROSE.replace('all night long', 'until dawn')
+        out = self._run(unasked, tmp_path, book, fixed, fixed)
+        assert 'resolved' in book.calls
+        assert book.calls.count('open') == 2 * gate.GATE_READINGS
+        assert out.result.unverified == []
+        [lamp] = out.result.findings
+        assert (lamp.scene_quote, lamp.carried, lamp.problem) == (LAMP, '', '')
+        assert ('1 on words of this prose for one carried with none, which it replaces '
+                '(PHY vs act1-sc01)') in out.result.check_notes[0]
+
+
+def test_a_took_out_entering_item_finding_its_question_asked_carries():
+    # #804's re-review RR-1: a finding on a brief's entering item names the
+    # field, as its question does
+    run = gate.GateResult(SCENE)
+    run.open_findings = [_f(code='KNO', fact='knowledge_in', source='')]
+    run.open_prose = PROSE
+    fixed = PROSE.replace(LAMP, REWORDED)
+    rows = [{'id': 'tessa-kind'}]
+    asked = questions.QuestionResult(SCENE, asked=2,
+                                     asked_fact_ids=['knowledge_in', 'tessa-kind'])
+    assert gate._fresh_reason(run, fixed, [], asked, rows) == ''
+    asked.asked_fact_ids = ['tessa-kind']
+    assert 'about what no question asked (KNO' in gate._fresh_reason(run, fixed, [], asked,
+                                                                     rows)
+
+
+class TestReviewFreshJoin(TestJoin):
+    def test_a_carried_finding_the_fresh_reading_cleared_is_said(self, monkeypatch,
+                                                                 tmp_path):
+        # #804's re-review RR-3
+        d = Dispute('tessa-kind', 'Tessa is never cruel', 'mocked')
+        carried = _f(code='TRT', fact='tessa-kind', source='', checker=gate.OPEN)
+        carried.carried = gate.UNTOUCHED
+        view = gate.OpenRulings({'tessa-kind': 'mocked'}, {'tessa-kind'})
+        got = questions.QuestionResult('s1')
+        result = self._join(monkeypatch, tmp_path, [carried], got, disputes=[d], view=view)
+        assert result.check.findings == [carried] and result.check.cleared == []
+        assert result.check_notes == ['dispute on tessa-kind: the open checker on the first '
+                                      'run found it contradicted, the fresh reading cleared '
+                                      'it; the finding stands']

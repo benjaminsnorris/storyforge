@@ -22,8 +22,9 @@ nothing gets one fresh open reading beside them, #793). With `--questions`
 after a fix, re-checks) uses that checker alone (`gate.forced_check_method`,
 for the run only, as `check` sets it); the forecast prices the method
 (`gate.write_gate_cost_per_scene()`), and the messages pointing to
-`check --pending` carry its flag. Coaching levels coach and strict write briefs or constraints, not prose, and are not gated; only they
-take `--batch` (every scene at once through the Batch API). Prose is never
+`check --pending` carry its flag. Coaching levels coach and strict write
+briefs or constraints, not prose, and are not gated; only they take
+`--batch` (every scene at once through the Batch API). Prose is never
 drafted in parallel: on E4, drafting every scene at once (no earlier prose,
 no gate) gave CP10k 13.7 against 1.8 and 5.3 sequential and gated (rethink
 plan Phase 3: parallel stays only if equal).

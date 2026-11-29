@@ -5561,7 +5561,8 @@ def _fresh_reason(run: 'GateResult', prose: str, disputes: list[Dispute], asked,
     asked nothing about a ledger fact, dispute or ending (the brief's and
     the source's entering items compare the scene with the plan, not the
     book; #804's review SF-1), or when the fix took out the words of an
-    open contradiction (`_took_out`) whose fact no question asked (one
+    open contradiction (`_took_out`) whose fact (or brief field) no
+    question asked (one
     found on earlier prose with no fact behind it has none to ask; #804's
     review SF-2): either way, nothing would read the fix's words against
     what the finding was about."""
@@ -5571,9 +5572,12 @@ def _fresh_reason(run: 'GateResult', prose: str, disputes: list[Dispute], asked,
         return ('the questions asked nothing about ledger facts, disputes or endings '
                 f'({asked.asked} question(s) about the brief\'s or the source\'s entering '
                 f'items)')
+    # a finding on a brief's entering item names the field, which its
+    # question names too (#804's re-review RR-1)
+    any_asked = set(asked.asked_fact_ids)
     took_out = _sort_carried(run, prose, disputes).took_out
     unasked = [f for f in took_out if f.kind != 'broken-promise'
-               and not (f.fact_id and f.fact_id in book)]
+               and not (f.fact_id and f.fact_id in any_asked)]
     if unasked:
         return (f'the fix took out the words of {len(unasked)} open finding(s) about what no '
                 f'question asked ({_finding_names(unasked)})')
@@ -5588,23 +5592,30 @@ def _carry_beside_fresh(scene_id: str, prose: str, run: 'GateResult',
     (`_carry_open(fresh=True)`: untouched ones stand, ones next to a change
     are asked again, ones whose words the fix took out are left to the
     reading; #804's review CR-1). A fresh finding that is one carried
-    (`_same_check`) is left out; the carried come first. What stands is
-    this run's `open_findings`; the rulings are the fresh reading's."""
+    (`_same_check`) is left out; the carried come first. But a carried one
+    the asking gave no words for (`problem`: `CARRIED_UNPLACED`) gives way
+    to a verified fresh one that is the same (#804's re-review RR-2). What
+    stands is this run's `open_findings`; the rulings are the fresh
+    reading's."""
     scratch = GateResult(scene_id, check=CheckResult(scene_id))
     _carry_open(scene_id, prose, run, disputes, log_dir, scratch, endings=endings, fresh=True)
     check = result.check
-    carried = scratch.check.findings + scratch.check.unverified
     found = check.findings + check.unverified
+    placed = [c for c in scratch.check.unverified if c.problem and any(
+        not g.problem and _same_check(c, g) for g in found)]
+    kept_unverified = [c for c in scratch.check.unverified if not _among(c, placed)]
+    carried = scratch.check.findings + kept_unverified
     same = [g for g in found if any(_same_check(c, g) for c in carried)]
     check.findings = scratch.check.findings + [g for g in check.findings if not _among(g, same)]
-    check.unverified = scratch.check.unverified + [g for g in check.unverified
-                                                   if not _among(g, same)]
+    check.unverified = kept_unverified + [g for g in check.unverified if not _among(g, same)]
     result.open_findings = carried + [g for g in found if not _among(g, same)]
     result.open_prose = prose
     result.check_notes += [
         f're-check: {FRESH_OPEN} ({GATE_READINGS} reading(s)) of the fixed prose, as {why}; '
         f'it found {len(found)} finding(s)'
         + (f', {len(same)} the same as one carried ({_finding_names(same)})' if same else '')
+        + (f', {len(placed)} on words of this prose for one carried with none, which it '
+           f'replaces ({_finding_names(placed)})' if placed else '')
         + '; its rulings on disputes and endings stand'] + scratch.check_notes
 
 
@@ -5704,6 +5715,9 @@ def _join_rulings(result: 'GateResult', got, disputes: list[Dispute],
     checked = [f for f in check.findings + check.unverified if f.checker]
     found = {f.fact_id for f in checked if f.fact_id} | q_found
     by_open = {f.fact_id for f in checked if _from_open(f) and f.fact_id}
+    # #804's re-review RR-3: beside a fresh reading, a first-run finding
+    # carried into it
+    by_carried = {f.fact_id for f in checked if f.carried and f.fact_id}
     q_cleared = {d.fact_id for d in got.cleared}
     first = 'the open checker' if open_read else 'the open checker on the first run'
     cleared, unruled, notes = [], [], []
@@ -5711,6 +5725,9 @@ def _join_rulings(result: 'GateResult', got, disputes: list[Dispute],
         rid = d.fact_id
         seen = rid in view.disputes
         if rid in found:
+            if open_read and rid in by_carried and rid in view.cleared:
+                notes.append(f'dispute on {rid}: the open checker on the first run found it '
+                             f'contradicted, the fresh reading cleared it; the finding stands')
             if rid in by_open and rid not in q_found and rid in q_cleared:
                 notes.append(f'dispute on {rid}: {first} found it contradicted, the '
                              f'questions cleared it; the finding stands')
