@@ -229,7 +229,9 @@ class TestFixLoop:
         # E4 run 3, pewter-town (2026-11-27): the fix rewrote the calendar
         # finding's sentence; asked again with its old explanation it was
         # "still there" on words the fix wrote, then carried untouched
-        book = _Book(resolved=lambda n: [ans(1, 'yes', 'the lamp burned on the sill',
+        # (its fact is asked in the fixed prose, so no fresh reading: #793)
+        book = _Book(open_findings=[{**_lamp(), 'fact_id': 'tessa-kind'}],
+                     resolved=lambda n: [ans(1, 'yes', 'the lamp burned on the sill',
                                              'still night')])
         fixed = PROSE.replace('mocked', 'thanked').replace(LAMP, 'the lamp burned on the sill')
         out = self._run(tandem, tmp_path, book, fixed)
@@ -870,9 +872,15 @@ class TestFreshOpenReading:
         assert book.calls.count('open') == 2 * gate.GATE_READINGS
         assert 'resolved' not in book.calls
         assert out.result.passed and out.prose == fixed
-        notes = '; '.join(out.result.check_notes)
-        assert gate.FRESH_OPEN in notes and 'not carried' in notes
-        assert gate.TOOK_OUT not in notes
+        # T-2: the notes name what was left to the fresh reading
+        assert out.result.check_notes[:2] == [
+            f're-check: {gate.FRESH_OPEN} ({gate.GATE_READINGS} reading(s)) of the fixed '
+            f'prose, as the questions asked nothing about ledger facts, disputes or endings '
+            f'(0 question(s) about the brief\'s or the source\'s entering items); it found 0 '
+            f'finding(s); its rulings on disputes and endings stand',
+            f're-check: of the open checker\'s 1 finding(s) on the prose before, 0 stand '
+            f'(their words untouched), 1 dropped: {gate.TOOK_OUT}, left to the fresh reading '
+            f'(PHY vs act1-sc01)']
         assert gate.TANDEM_RECHECK_GAP not in out.result.question_notes
         assert out.result.open_findings == [] and out.result.open_prose == fixed
 
@@ -886,15 +894,119 @@ class TestFreshOpenReading:
         report = '\n'.join(gate.report_lines(out.result))
         assert gate.FRESH_OPEN in report and 'from the first run' not in report
 
-    def test_a_recheck_that_asks_questions_makes_no_open_reading(self, tandem, tmp_path):
-        # the fact the questions ask about holds for the scene: no extra call
+    def test_an_untouched_finding_stands_beside_the_fresh_reading(self, unasked, tmp_path):
+        # #804's review CR-1: the fresh reading missing a finding whose
+        # words the fix never touched doesn't pass the scene
+        mocked = {**_lamp('Tessa mocked Dorren'), 'code': 'TRT'}
+        book = _Readings([_lamp(), mocked], [])
+        fixed = PROSE.replace(LAMP, REWORDED)
+        out = self._run(unasked, tmp_path, book, fixed, fixed)
+        assert book.calls.count('open') == 2 * gate.GATE_READINGS
+        assert not out.result.passed
+        [kept] = out.result.findings
+        assert (kept.code, kept.carried) == ('TRT', gate.UNTOUCHED)
+        assert [f.code for f in out.result.open_findings] == ['TRT']
+        notes = '; '.join(out.result.check_notes)
+        assert ('of the open checker\'s 2 finding(s) on the prose before, 1 stand (their '
+                'words untouched), 1 dropped') in notes
+
+    def test_one_carried_and_found_again_is_one(self, unasked, tmp_path):
+        mocked = {**_lamp('Tessa mocked Dorren'), 'code': 'TRT'}
+        book = _Readings([_lamp(), mocked], [mocked])
+        fixed = PROSE.replace(LAMP, REWORDED)
+        out = self._run(unasked, tmp_path, book, fixed, fixed)
+        assert [(f.code, f.carried) for f in out.result.findings] == [('TRT', gate.UNTOUCHED)]
+        assert 'it found 1 finding(s), 1 the same as one carried (TRT vs act1-sc01)' in (
+            '; '.join(out.result.check_notes))
+
+    def test_entering_items_of_the_brief_are_not_the_book(self, unasked, tmp_path):
+        # #804's review SF-1: a question about the brief's entering items
+        # compares the scene with the plan; with no ledger fact asked, the
+        # fix's words are read afresh
+        from storyforge.elaborate import _read_csv, _write_csv
+        path = os.path.join(unasked, 'reference', 'scene-briefs.csv')
+        briefs = _read_csv(path)
+        for b in briefs:
+            if b['id'] == SCENE:
+                b['knowledge_in'] = 'Tessa knows the tower has no window'
+        _write_csv(path, briefs, list(briefs[0].keys()))
         book = _Readings([_lamp()], [])
+        fixed = PROSE.replace(LAMP, REWORDED)
+        out = self._run(unasked, tmp_path, book, fixed)
+        assert 'questions' in book.calls
+        assert book.calls.count('open') == 2 * gate.GATE_READINGS
+        assert ('as the questions asked nothing about ledger facts, disputes or endings (1 '
+                'question(s) about the brief\'s or the source\'s entering items)') in (
+            out.result.check_notes[0])
+
+    def test_brief_promises_are_not_the_book(self, project_dir, tmp_path, monkeypatch):
+        # T-1: the brief's promises are asked, and don't count
+        monkeypatch.setattr(gate, 'GATE_CHECK_METHOD', 'tandem')
+        monkeypatch.setattr(gate, 'GATE_CONTINUITY', True)
+        with open(os.path.join(project_dir, 'scenes', f'{SCENE}.md'), 'w') as f:
+            f.write(PROSE)
+        book = _Readings([_lamp()], [])
+        fixed = PROSE.replace(LAMP, REWORDED)
+        self._run(project_dir, tmp_path, book, fixed)
+        assert 'promises' in book.calls and 'questions' not in book.calls
+        assert book.calls.count('open') == 2 * gate.GATE_READINGS
+
+    def test_a_recheck_that_asks_about_the_findings_fact_makes_no_open_reading(
+            self, tandem, tmp_path):
+        # the finding's fact is asked in the fixed prose: no extra call
+        book = _Readings([{**_lamp(), 'fact_id': 'tessa-kind'}], [])
         fixed = PROSE.replace('mocked', 'thanked').replace(LAMP, REWORDED)
         out = self._run(tandem, tmp_path, book, fixed)
         assert book.calls.count('open') == gate.GATE_READINGS
         assert book.calls.count('questions') == 4   # each run's, asked twice, once a run
         notes = '; '.join(out.result.check_notes)
         assert gate.FRESH_OPEN not in notes and f'1 dropped: {gate.TOOK_OUT}' in notes
+
+    def test_a_took_out_finding_no_question_asked_reads_afresh(self, tandem, tmp_path):
+        # #804's review SF-2: questions about another fact don't read the
+        # fix's words against what the finding was about
+        book = _Readings([_lamp()], [])
+        fixed = PROSE.replace('mocked', 'thanked').replace(LAMP, REWORDED)
+        out = self._run(tandem, tmp_path, book, fixed)
+        assert book.calls.count('questions') == 4
+        assert book.calls.count('open') == 2 * gate.GATE_READINGS
+        assert out.result.passed
+        assert ('as the fix took out the words of 1 open finding(s) about what no question '
+                'asked (PHY vs act1-sc01)') in out.result.check_notes[0]
+
+    def test_a_run_after_the_fresh_reading_carries_from_it(self, unasked, tmp_path,
+                                                           monkeypatch):
+        # T-3: a re-extraction of the fixed prose makes no open reading; the
+        # fresh reading's findings and rulings carry
+        book = _Readings([_lamp()], [_lamp(REWORDED)])
+        fixed = PROSE.replace(LAMP, REWORDED)
+        taken = []
+
+        def slips(r):
+            if gate.FRESH_OPEN in ' '.join(r.check_notes) and not taken:
+                taken.append(r)
+                return ['m1: "x" is not in the scene']
+            return []
+        monkeypatch.setattr(gate, '_slips_beside_findings', slips)
+        out = self._run(unasked, tmp_path, book, fixed, fixed)
+        assert out.reextraction is not None and taken
+        assert book.calls.count('open') == 2 * gate.GATE_READINGS
+        [lamp] = out.result.findings
+        assert (lamp.scene_quote, lamp.carried) == (REWORDED, gate.UNTOUCHED)
+        assert out.result.open_rulings is not None
+        assert out.result.open_rulings == taken[0].open_rulings
+        assert out.result.check_notes[0].startswith('re-check: no open reading')
+
+    def test_a_recheck_with_no_open_reading_behind_it_is_not_a_first_run(self, unasked,
+                                                                         tmp_path):
+        # #804's review SF-4
+        before = gate.GateResult(SCENE)
+        with patch('storyforge.api._api_request', side_effect=_Readings([])):
+            result = gate.gate_scene(unasked, SCENE, command='draft', prose=PROSE,
+                                     log_dir=str(tmp_path / 'logs'), extract_model='m',
+                                     check_model='m', open_from=before)
+        assert result.check_notes[0].startswith('re-check with no open reading behind the '
+                                                'run before')
 
     def test_a_rerun_of_the_same_prose_still_carries(self, unasked, tmp_path, monkeypatch):
         # a re-extraction of the prose the open checker read: nothing unread

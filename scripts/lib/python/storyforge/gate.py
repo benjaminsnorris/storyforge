@@ -2575,15 +2575,14 @@ def _gate_scene(project_dir: str, scene_id: str, *, command: str, prose: str | N
     disputes = _disputes(result, rows)
     endings = _endings(result, rows)
     # #793: a re-check of prose a fix changed asks its questions first; if
-    # it asks none about facts or disputes, nothing would read the fixed
-    # words against the book, so the open checker reads it afresh
-    asked, unread = None, 0
+    # nothing would read the fix's words against the book (`_fresh_reason`)
+    # the open checker reads it afresh, beside the findings carried
+    asked, fresh = None, ''
     if carry_open and open_from.open_prose != prose:
         asked = _question_answer(project_dir, scene_id, prose, rows, state.records, disputes,
                                  log_dir, endings=endings)
-        if not asked.asked:
-            carry_open, read_open = False, True
-            unread = len(open_from.open_findings or [])
+        fresh = _fresh_reason(open_from, prose, disputes, asked, rows)
+        read_open = bool(fresh)
     if not read_open:
         # filled after the typed state is read (`_ask_questions`)
         result.check = CheckResult(scene_id)
@@ -2606,18 +2605,20 @@ def _gate_scene(project_dir: str, scene_id: str, *, command: str, prose: str | N
         if tandem:
             for f in result.check.findings + result.check.unverified:
                 f.checker = OPEN
-            result.open_findings = result.check.findings + result.check.unverified
-            result.open_prose = prose
             result.open_rulings = OpenRulings.of(result.check, disputes, endings)
-            if asked is None:
+            if fresh:
+                _carry_beside_fresh(scene_id, prose, open_from, disputes, log_dir, result,
+                                    list(endings), fresh)
+            else:
+                result.open_findings = result.check.findings + result.check.unverified
+                result.open_prose = prose
+                # #804's review SF-4: a re-check handed a run with no open
+                # reading is not a first run
                 result.check_notes.append(
                     f'first run: the open checker ({GATE_READINGS} reading(s)) and the '
-                    f'questions both read it')
-            else:
-                result.check_notes.append(
-                    f're-check: {FRESH_OPEN} ({GATE_READINGS} reading(s)) read the fixed prose; '
-                    f'its {unread} finding(s) on the prose before were not carried (its '
-                    f'findings now stand or clear as on a first run)')
+                    f'questions both read it' if open_from is None else
+                    f're-check with no open reading behind the run before: the open checker '
+                    f'({GATE_READINGS} reading(s)) and the questions both read it')
     if skip:
         # #631: a re-check runs because an earlier scene changed; the
         # blocking check takes the scene alone, so on the gated prose it can
@@ -5431,8 +5432,44 @@ def _took_out(f: Finding, diff: '_Diff') -> bool:
             and not _quote_spans(f.scene_quote, diff.after))
 
 
+@dataclass
+class _Carried:
+    """#793: `_sort_carried`'s answer: a re-check's view of the open
+    checker's findings on the prose before it."""
+    earlier: list[Finding]
+    #: rulings on disputes this run's extraction no longer raises
+    stale: list[Finding]
+    #: their words untouched by the fix (all of them, on the same prose)
+    kept: list[Finding]
+    #: asked again in this prose
+    again: list[Finding]
+    #: the fix took out their words (`_took_out`)
+    took_out: list[Finding]
+    diff: '_Diff | None'
+
+
+def _sort_carried(run: 'GateResult', prose: str, disputes: list[Dispute]) -> _Carried:
+    """How a re-check of `prose` carries `run`'s open findings (`_carry_open`)."""
+    from dataclasses import replace
+    earlier = list(run.open_findings or [])
+    gone = {d.fact_id for d in _disputes(run, [])} - {d.fact_id for d in disputes}
+    stale = [f for f in earlier if f.fact_id in gone and not f.established_scene]
+    live = [f for f in earlier if not _among(f, stale)]
+    diff = None if run.open_prose == prose else _diff(run.open_prose, prose)
+    kept, again, took_out = [], [], []
+    for f in live:
+        if diff is None or (f.scene_quote and _in_untouched_text(f, diff, before=True)):
+            kept.append(replace(f, checker=OPEN, carried=UNTOUCHED))
+        elif _took_out(f, diff):
+            took_out.append(f)
+        else:
+            again.append(f)
+    return _Carried(earlier, stale, kept, again, took_out, diff)
+
+
 def _carry_open(scene_id: str, prose: str, run: 'GateResult', disputes: list[Dispute],
-                log_dir: str, result: 'GateResult', endings: list[Dispute] = ()) -> None:
+                log_dir: str, result: 'GateResult', endings: list[Dispute] = (),
+                fresh: bool = False) -> None:
     """#738: a tandem run that makes no open reading carries `run`'s open
     findings (`open_findings`, on `open_prose`) into its check, where the
     open reading would have put them (before the shared layers' findings,
@@ -5454,23 +5491,18 @@ def _carry_open(scene_id: str, prose: str, run: 'GateResult', disputes: list[Dis
     this run's extraction no longer raises doesn't stand (#734's review
     CR-4, as `_carry_standing`). Its rulings on disputes and endings carry
     too (`_carry_rulings`). What stands is this run's `open_findings`, for
-    the next. A failed asking is a `GateError`."""
+    the next. A failed asking is a `GateError`.
+
+    `fresh` (#793): the run makes a fresh open reading beside the carried
+    findings (`_carry_beside_fresh`), which rules on the disputes and
+    endings: the first run's rulings aren't carried, and a finding whose
+    words the fix took out is left to that reading."""
     from dataclasses import replace
 
     from storyforge.questions import QuestionError, ask_resolved, resolve_model
-    earlier = list(run.open_findings or [])
-    gone = {d.fact_id for d in _disputes(run, [])} - {d.fact_id for d in disputes}
-    stale = [f for f in earlier if f.fact_id in gone and not f.established_scene]
-    live = [f for f in earlier if not _among(f, stale)]
-    diff = None if run.open_prose == prose else _diff(run.open_prose, prose)
-    kept, again, took_out = [], [], []
-    for f in live:
-        if diff is None or (f.scene_quote and _in_untouched_text(f, diff, before=True)):
-            kept.append(replace(f, checker=OPEN, carried=UNTOUCHED))
-        elif _took_out(f, diff):
-            took_out.append(f)
-        else:
-            again.append(f)
+    view = _sort_carried(run, prose, disputes)
+    earlier, stale, kept, again, took_out, diff = (view.earlier, view.stale, view.kept,
+                                                   view.again, view.took_out, view.diff)
     still, resolved = [], []
     notes = []
     if again:
@@ -5494,22 +5526,81 @@ def _carry_open(scene_id: str, prose: str, run: 'GateResult', disputes: list[Dis
     for f in kept + still:
         (result.check.unverified if f.problem else result.check.findings).append(f)
     result.open_findings, result.open_prose = kept + still, prose
+    head = 're-check: ' if fresh else 're-check: no open reading; '
     if not earlier:
-        said = 're-check: no open reading; the open checker found nothing on the prose before'
+        said = head + 'the open checker found nothing on the prose before'
     else:
-        said = (f're-check: no open reading; of the open checker\'s {len(earlier)} finding(s) '
+        said = (f'{head}of the open checker\'s {len(earlier)} finding(s) '
                 f'on the prose before, {len(kept)} stand (their words untouched)')
         if again:
             said += (f', {len(again)} asked again in this prose: {len(still)} still there, '
                      f'{len(resolved)} resolved' + (f' ({_finding_names(resolved)})'
                                                     if resolved else ''))
         if took_out:
-            said += (f', {len(took_out)} dropped: {TOOK_OUT} ({_finding_names(took_out)})')
+            said += (f', {len(took_out)} dropped: {TOOK_OUT}'
+                     + (', left to the fresh reading' if fresh else '')
+                     + f' ({_finding_names(took_out)})')
         if stale:
             said += (f', {len(stale)} dropped: rulings on disputes this run\'s extraction no '
                      f'longer raises ({_finding_names(stale)})')
     result.check_notes += [said] + notes
-    _carry_rulings(run, disputes, list(endings), diff, result)
+    if not fresh:
+        _carry_rulings(run, disputes, list(endings), diff, result)
+
+
+def _fresh_reason(run: 'GateResult', prose: str, disputes: list[Dispute], asked,
+                  rows: list[dict[str, str]]) -> str:
+    """#793: why a re-check of `prose` (other than `run.open_prose`) needs a
+    fresh open reading, or '' when carrying `run`'s open findings will do.
+    It needs one when its questions (`asked`, the question layer's answer)
+    asked nothing about a ledger fact, dispute or ending (the brief's and
+    the source's entering items compare the scene with the plan, not the
+    book; #804's review SF-1), or when the fix took out the words of an
+    open contradiction (`_took_out`) whose fact no question asked (one
+    found on earlier prose with no fact behind it has none to ask; #804's
+    review SF-2): either way, nothing would read the fix's words against
+    what the finding was about."""
+    known = {r['id'] for r in rows}
+    book = {i for i in asked.asked_fact_ids if i in known}
+    if not book:
+        return ('the questions asked nothing about ledger facts, disputes or endings '
+                f'({asked.asked} question(s) about the brief\'s or the source\'s entering '
+                f'items)')
+    took_out = _sort_carried(run, prose, disputes).took_out
+    unasked = [f for f in took_out if f.kind != 'broken-promise'
+               and not (f.fact_id and f.fact_id in book)]
+    if unasked:
+        return (f'the fix took out the words of {len(unasked)} open finding(s) about what no '
+                f'question asked ({_finding_names(unasked)})')
+    return ''
+
+
+def _carry_beside_fresh(scene_id: str, prose: str, run: 'GateResult',
+                        disputes: list[Dispute], log_dir: str, result: 'GateResult',
+                        endings: list[Dispute], why: str) -> None:
+    """#793: a re-check's fresh open reading (in `result.check`, its own
+    findings alone so far) joined by `run`'s open findings carried as ever
+    (`_carry_open(fresh=True)`: untouched ones stand, ones next to a change
+    are asked again, ones whose words the fix took out are left to the
+    reading; #804's review CR-1). A fresh finding that is one carried
+    (`_same_check`) is left out; the carried come first. What stands is
+    this run's `open_findings`; the rulings are the fresh reading's."""
+    scratch = GateResult(scene_id, check=CheckResult(scene_id))
+    _carry_open(scene_id, prose, run, disputes, log_dir, scratch, endings=endings, fresh=True)
+    check = result.check
+    carried = scratch.check.findings + scratch.check.unverified
+    found = check.findings + check.unverified
+    same = [g for g in found if any(_same_check(c, g) for c in carried)]
+    check.findings = scratch.check.findings + [g for g in check.findings if not _among(g, same)]
+    check.unverified = scratch.check.unverified + [g for g in check.unverified
+                                                   if not _among(g, same)]
+    result.open_findings = carried + [g for g in found if not _among(g, same)]
+    result.open_prose = prose
+    result.check_notes += [
+        f're-check: {FRESH_OPEN} ({GATE_READINGS} reading(s)) of the fixed prose, as {why}; '
+        f'it found {len(found)} finding(s)'
+        + (f', {len(same)} the same as one carried ({_finding_names(same)})' if same else '')
+        + '; its rulings on disputes and endings stand'] + scratch.check_notes
 
 
 def _same_check(a: Finding, b: Finding) -> bool:
@@ -5655,11 +5746,10 @@ def _join_rulings(result: 'GateResult', got, disputes: list[Dispute],
     result.check_notes += notes
 
 
-#: #793: what a fix's re-check that would ask the question layer nothing
-#: about facts or disputes does in place of carrying the open checker's
-#: findings, said in its `check_notes`
-FRESH_OPEN = ('a fresh open reading: the questions asked nothing about facts or disputes in '
-              'the fixed prose, so the open checker')
+#: #793: a fix's re-check that would read the fix's words against nothing
+#: (`_fresh_reason`) makes one beside the findings it carries, said in its
+#: `check_notes`
+FRESH_OPEN = 'a fresh open reading'
 
 
 def _question_answer(project_dir: str, scene_id: str, prose: str, rows: list[dict[str, str]],
