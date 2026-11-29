@@ -736,14 +736,17 @@ class GateBlockers:
     failure. Both hold the scenes after them by the same rule, as does a
     scene added with `hold` as the run goes. A ledger or registry that
     can't be read narrows nothing (WARNING); briefs that can't be read only
-    lose the brief's stand-in (WARNING)."""
+    lose the brief's stand-in (WARNING). A scene listed `gate.KIN_HELD`
+    passed: the listing is a reminder of facts held for a kinship, and
+    never holds anything back (#794's review RR-1)."""
 
     def __init__(self, project_dir: str, keep_going: bool = False, narrow: bool = False,
                  held: dict[str, str] | None = None, failed: dict[str, str] | None = None):
         from storyforge import gate, ledger
         self.project_dir = project_dir
         self.keep_going = keep_going
-        self.waiting = gate.pending(project_dir)
+        self.waiting = {s: row for s, row in gate.pending(project_dir).items()
+                        if row['command'] != gate.KIN_HELD}
         self.order = ledger.scene_order(project_dir)
         gone = sorted(s for s in self.waiting if s not in self.order)
         if gone:

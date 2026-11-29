@@ -68,6 +68,23 @@ CLAIM = 'claim'
 STATUSES = ('binding', 'pending', 'rejected', 'superseded', 'planned', CLAIM)
 MUTABLE = ('state', 'fixed')
 
+#: The `reviewed` stamp of a commitment recorded as disputed, not in force
+#: (status `pending`; `gate.HELD`, #735): `held:`, the `;`-joined keys of
+#: what holds it, then ` ends:` and the states it ends. A key `KIN_KEY` +
+#: a fact id holds it for a kinship that fact gives otherwise (#794)
+HELD_STAMP, KIN_KEY = 'held:', 'kin:'
+
+
+def kin_held_ids(row: dict[str, str]) -> list[str]:
+    """#794: the ids of the facts whose kinship `row` disagrees with, when
+    it is held as disputed for that (`KIN_KEY` keys in its `HELD_STAMP`);
+    [] for any other row."""
+    stamp = row.get('reviewed') or ''
+    if row.get('status') != 'pending' or not stamp.startswith(HELD_STAMP):
+        return []
+    keys = stamp[len(HELD_STAMP):].partition(' ends:')[0]
+    return [k[len(KIN_KEY):] for k in keys.split(';') if k.startswith(KIN_KEY)]
+
 #: Free-text columns; `;`-joined id lists are the array columns
 _PROSE_COLUMNS = ('statement', 'quote')
 _ARRAY_COLUMNS = ('known_by', 'supersedes', 'depends_on', 'aliases')
@@ -1116,6 +1133,8 @@ def dependents(rows: list[dict[str, str]], fact_ids: list[str] | set[str],
       F's type. F is then in `.unrelated` still, since a type is a guess
       at what it is about;
     and the scene F's `resolves` names (the scene that ends it) depends on F.
+    (A scene with a fact held as disputed against F's kinship is listed by
+    `gate.kin_held_scenes`, in any order: #794's review RR-4.)
     "Later" is after F's scene; a fact with no scene (backstory) is before
     every scene. Over-includes by design: a needless check costs a call, a
     missed scene is a silent hole (the re-check-set eval, #473, measured

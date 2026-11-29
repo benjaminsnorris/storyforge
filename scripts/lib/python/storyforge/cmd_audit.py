@@ -248,8 +248,17 @@ def _run(args, emit):
         ids = [r['id'] for r in digest.facts if not audit.is_disputed(r)]
         skipped = len(digest.facts) - len(ids)
         if skipped:   # #735's review CR-3: never cut a disputed fact's link
-            digest.notes.append(f'{skipped} fact(s) recorded as disputed left unmarked: '
-                                f'`storyforge check --accept SCENE` brings one into force')
+            kin = sum(1 for r in digest.facts if audit.is_disputed(r)
+                      and ledger.kin_held_ids(r))
+            if skipped - kin:
+                digest.notes.append(f'{skipped - kin} fact(s) recorded as disputed left '
+                                    f'unmarked: `storyforge check --accept SCENE` brings one '
+                                    f'into force')
+            if kin:   # #794's review CR-3: accepting a finding doesn't
+                digest.notes.append(f'{kin} fact(s) recorded as disputed, stating a kinship '
+                                    f'the ledger gives otherwise, left unmarked: fix the prose '
+                                    f'or the fact it disagrees with, then `storyforge check '
+                                    f'SCENE`')
     else:
         ids = args.ids
     if not ids:
@@ -353,8 +362,11 @@ def _reject_recheck(project_dir: str, rows: list[dict], fact_ids: list[str]) -> 
         revise = bool(scene) and scene in order and scene not in gone \
             and gate._has_prose(project_dir, scene)
         after = order.get(scene, -1) if scene else -1
+        # #794's review RR-4: a scene holding facts against its kinship, in
+        # any reading order, its listing a reminder (kin-held, never waiting)
+        kin = set(gate.kin_held_scenes(rows, [fid], skip=scene)) & set(order)
         candidates = sorted({s for s in set(one.scenes) | set(briefs.get(fid, []))
-                             if order.get(s, -1) > after}, key=order.get)
+                             if order.get(s, -1) > after} | kin, key=order.get)
         info = {'scene': scene, 'revise': revise, 'recheck': [], 'later': [],
                 'not_listed': [f'{s} (its brief names it, but it is not in scenes.csv)'
                                for s in sorted(set(briefs.get(fid, [])) - set(order))],
@@ -366,7 +378,7 @@ def _reject_recheck(project_dir: str, rows: list[dict], fact_ids: list[str]) -> 
                 info['not_listed'].append(f'{sid} (no prose yet)')
             elif revise:
                 info['later'].append(sid)
-            elif sid in waiting and waiting[sid]['command'] != gate.RECHECK:
+            elif sid in waiting and waiting[sid]['command'] not in (gate.RECHECK, gate.KIN_HELD):
                 info['not_listed'].append(f'{sid} (already waiting on the gate: '
                                           f'{waiting[sid]["command"]})')
             else:

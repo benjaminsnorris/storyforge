@@ -836,13 +836,18 @@ def _accept(project_dir: str, scene_ids: list[str]) -> None:
             log(f'  listed for a re-check (gated while those facts were held): '
                 f'{", ".join(listed)}')
         try:
-            still = gate.held_facts(project_dir, [sid]).get(sid, [])
+            still = gate.held_facts(project_dir, [sid], kin=False).get(sid, [])
+            kin = gate.held_facts(project_dir, [sid], kin=True).get(sid, [])
         except gate.GateError as e:
             log(f'WARNING: {sid}: which of its facts are still disputed is unknown ({e}).')
-            still = []
+            still, kin = [], []
         if still:
             log(f'  still disputed, for findings not accepted here (`storyforge check '
                 f'--pending` gates it again): ' + '; '.join(gate._one_line(s) for s in still))
+        if kin:   # #794's review CR-3: no accept brings these in
+            log(f'  still disputed, stating a kinship the ledger gives otherwise (fix the '
+                f'prose or the fact it disagrees with, then `storyforge check {sid}`): '
+                + '; '.join(gate._one_line(s) for s in kin))
     if not commit_and_push(project_dir, f'Check: accept {total} contradiction(s) in '
                            f'{", ".join(scene_ids)}',
                            [gate.REPORTED_PATH, gate.BLOCKED_PATH, gate.PENDING_PATH,
