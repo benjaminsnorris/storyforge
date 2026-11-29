@@ -432,6 +432,22 @@ class GateResult:
     #: of the scene replaces it. Their rows are in `disputed_rows`
     disputed: list[tuple[str, Finding]] = field(default_factory=list)
     disputed_rows: list[dict[str, str]] = field(default_factory=list)
+    #: on commit (#794): (statement, why) for each extracted fact stating a
+    #: kinship the binding facts, or another of the scene's facts, give
+    #: otherwise (`_hold_kinship`): recorded as disputed (status `pending`,
+    #: `reviewed` `HELD` + `KIN_KEY` + the facts' ids), its row in
+    #: `disputed_rows`, until the prose or the fact it disagrees with is
+    #: fixed and the scene is checked again
+    kin_disputed: list[tuple[str, str]] = field(default_factory=list)
+    #: on commit (#794's review SF-3, SF-5): what the kinship check could
+    #: not compare, or found the ledger disagreeing with itself on, reported
+    kin_notes: list[str] = field(default_factory=list)
+    #: (row, its `kinship.Conflict`s) for each fact `_hold_kinship` held,
+    #: stamped by `_stamp_kinship` once ids are carried
+    kin_found: list = field(default_factory=list, repr=False)
+    #: on commit (#794's review RR-4): scene → the changed facts its
+    #: kinship-held facts name (`kin_held_scenes`), listed for a full re-check
+    kin_recheck: dict[str, list[str]] = field(default_factory=dict)
     #: on commit (#632): (statement, finding) for each kept (`steady`) fact
     #: the hold-back would have taken: it stays as it was, since its prose
     #: didn't change, and is reported
@@ -1641,7 +1657,8 @@ def snapshot(project_dir: str) -> Snapshot:
 
     A scene listed in working/gate-pending.csv is left out (#480's review):
     its prose didn't pass the gate or wasn't checked, so a retry that keeps
-    its error must not pass it as inherited. With the list unreadable every
+    its error must not pass it as inherited. One listed `KIN_HELD` passed
+    and is kept (#794's review RR-2). With the list unreadable every
     scene is left out. A scene that isn't UTF-8 is left out too."""
     snap = Snapshot()
     try:
@@ -1657,7 +1674,8 @@ def snapshot(project_dir: str) -> Snapshot:
         if waiting is None:
             snap.left_out[sid] = f'the pending list is unreadable: {unreadable}'
             continue
-        if sid in waiting:
+        # #794's review RR-2: a kin-held scene passed; its prose is the book's
+        if sid in waiting and waiting[sid]['command'] != KIN_HELD:
             snap.left_out[sid] = f'waiting on the gate ({waiting[sid]["command"]})'
             continue
         try:
@@ -2156,6 +2174,125 @@ def _hold_back(result: GateResult, also: list[Finding] | None = None,
         else:
             result.held_back.append((row.get('statement', ''), hit))
     result.proposed = keep
+
+
+#: The key a fact held for a kinship conflict (#794) carries in its `HELD`
+#: stamp, before the id of each fact it disagrees with: no finding has it, so
+#: `check --accept` never brings the fact into force; a re-gate does, once
+#: the prose or the fact it disagrees with is fixed
+KIN_KEY = ledger.KIN_KEY
+
+
+def is_kin_held(row: dict[str, str]) -> bool:
+    """#794's review CR-3: whether `row` is held as disputed for a kinship
+    the ledger gives otherwise (a `KIN_KEY` in its `HELD` stamp): only a
+    fix of the prose or of the facts it names, then a check of its scene,
+    brings it into force, never `check --accept`."""
+    return bool(ledger.kin_held_ids(row))
+
+
+def kin_remedy(scene_id: str, ids: list[str]) -> str:
+    """What brings a kinship-held fact into force (#794's review CR-3)."""
+    return (f'fix the prose or the fact(s) {", ".join(ids) or "it disagrees with"}, then '
+            f'`storyforge check {scene_id}`')
+
+
+def _hold_kinship(result: GateResult, rows: list[dict[str, str]],
+                  names: dict[str, set[str]]) -> None:
+    """#794 (E8 `governor-014`: "Haddon has a daughter named Lenna"
+    committed binding, of a man whose wife is Lenna): each commitment of
+    the scene stating a kinship (`kinship.conflicts`) that a binding fact in
+    `rows` (the ledger without the scene's old commitments: registry facts
+    and the other scenes' commitments) or another of the scene's facts
+    (#794's review SF-4: both are held) gives a relation that can't also
+    hold is recorded as disputed, never binding: status `pending`. The
+    scene's facts are those in `proposed` and those `_hold_back` already
+    recorded as disputed (#794's review CR-2: `check --accept` of their
+    finding would otherwise bring them into force); a row from `proposed`
+    goes to `disputed_rows`. Each is listed in `kin_found`, for
+    `_stamp_kinship` to stamp once ids are carried. Either side may be
+    wrong (the prose, or the fact), so neither is changed: the author's. A
+    kept (steady) fact is held too: the kinship it states is wrong whatever
+    words it came from. What couldn't be compared (no people in the
+    registries, a shared name), and a pair the ledger itself gives two
+    relations that can't both hold, go to `kin_notes`. In place on
+    `result`."""
+    from storyforge import kinship
+    mine = [r for r in result.proposed + result.disputed_rows
+            if r.get('type') in kinship.TYPES and r.get('status') != ledger.CLAIM]
+    if not mine:
+        return
+    reader = kinship.Reader(ledger.name_index(names))
+    if not reader.people:
+        result.kin_notes.append('the registries name no one (characters.csv missing, empty '
+                                'or without an id column): the kinship the scene\'s facts '
+                                'state was not compared with the ledger')
+        return
+    established = [r for r in rows if r.get('status') == 'binding'
+                   and r.get('type') in kinship.TYPES]
+    shared: list[str] = []
+    for row in mine:
+        reader.kinships(row.get('statement', ''), shared)
+    if shared:
+        result.kin_notes.append('not compared, a name several people share: '
+                                + '; '.join(f'"{s}"' for s in dict.fromkeys(shared)))
+    found_for = [(row, kinship.conflicts(row, established + mine, reader)) for row in mine]
+    splits = {}
+    for row, found in found_for:
+        if not found:
+            continue
+        for c in found:
+            for a, b in c.split:
+                key = tuple(sorted((a.get('id', ''), b.get('id', ''))))
+                splits.setdefault(key, (a, b))
+        row['status'] = 'pending'
+        keys, ends = held_parts(row.get('reviewed', ''))
+        row['reviewed'] = held_stamp(keys, ends)
+        if not any(row is r for r in result.disputed_rows):
+            result.disputed_rows.append(row)
+        result.kin_found.append((row, found))
+    for a, b in splits.values():
+        result.kin_notes.append(f'the ledger gives two people relations that can\'t both hold: '
+                                f'{a.get("id", "")} ("{_one_line(a.get("statement", ""))}") and '
+                                f'{b.get("id", "")} ("{_one_line(b.get("statement", ""))}")')
+    held = result.kin_found
+    result.proposed = [r for r in result.proposed if not any(r is h for h, _ in held)]
+
+
+def _stamp_kinship(result: GateResult) -> None:
+    """`_hold_kinship`'s held facts, once `_carry_ids` has given them (and
+    the scene's facts they disagree with) their ids: `reviewed` `HELD` +
+    the keys a hold-back gave it, then `KIN_KEY` and the id of each fact it
+    disagrees with, once each, and the states it ends; (statement, why) to
+    `kin_disputed`. A held kept fact leaves `steady` and `kept_stating`
+    (#794's review TD-3: it is not kept as it was). In place."""
+    for row, found in result.kin_found:
+        keys, ends = held_parts(row.get('reviewed', ''))
+        ids = list(dict.fromkeys(r['id'] for c in found for r in c.against))
+        row['reviewed'] = held_stamp([k for k in keys if not k.startswith(KIN_KEY)]
+                                     + [KIN_KEY + i for i in ids], ends)
+        result.kin_disputed.append((row.get('statement', ''),
+                                    '; '.join(c.why() for c in found)))
+    held = {row['id'] for row, _ in result.kin_found}
+    statements = {row.get('statement', '') for row, _ in result.kin_found}
+    result.steady = [i for i in result.steady if i not in held]
+    result.kept_stating = [(st, f) for st, f in result.kept_stating if st not in statements]
+
+
+def kinship_lines(result: GateResult) -> list[str]:
+    """#794: the NOTE lines for the facts held for a kinship the ledger
+    gives otherwise (`_hold_kinship`) and what the check couldn't compare,
+    as `report_lines` and `applied_lines` word them."""
+    lines = []
+    if result.kin_disputed:
+        lines.append(f'NOTE (recorded as disputed, not in force: states a kinship the ledger '
+                     f'gives otherwise. Fix the prose, or the fact it disagrees with, then '
+                     f'`storyforge check {result.scene_id}`): '
+                     + '; '.join(f'"{_one_line(st)}" ({_one_line(why)})'
+                                 for st, why in result.kin_disputed))
+    if result.kin_notes:
+        lines.append('NOTE (kinship): ' + '; '.join(_one_line(n) for n in result.kin_notes))
+    return lines
 
 
 _UNITS = {w: n for n, w in enumerate(
@@ -2749,7 +2886,7 @@ PROVISIONAL = 'provisional'
 #: disputed (#735): `held:` and the key of the finding it states
 #: (`finding_key`). With status `pending` it is in the ledger but not in
 #: force: every reader of the facts in force reads `binding` rows only
-HELD = 'held:'
+HELD = ledger.HELD_STAMP
 
 
 def is_held(row: dict[str, str]) -> bool:
@@ -2892,11 +3029,13 @@ def _write_commit(project_dir, result, holding, rows, old_rows, order, ended_bef
     # which keeps them and reports them (#632)
     _keep_steady(project_dir, result, old_rows, prose)
     _hold_back(result, holding, prose=prose if holding else '', rows=rows)
+    _hold_kinship(result, rows, names)
     _apply_ends(project_dir, result, rows, old_rows, prose, loaded, held=held)
     # #735: a disputed fact keeps its id across commits, and an earlier
     # one's id goes to the same fact read again, disputed or not
     _carry_ids(result.proposed + result.disputed_rows, list(old_rows) + list(held),
                result.steady)
+    _stamp_kinship(result)
     if result.claims:
         _carry_ids(result.claims, list(claims), [])
     new = rows + result.proposed + result.disputed_rows + result.claims
@@ -2923,6 +3062,11 @@ def _write_commit(project_dir, result, holding, rows, old_rows, order, ended_bef
                                          ^ _ended_here(result.proposed, here_ids))
                        if i not in result.changed]
     result.changed += [i for i in revised_rejection if i not in result.changed]
+    # #794's review RR-4: scenes holding facts against one that changed
+    gone = _gone_scenes(project_dir) if result.changed else set()
+    result.kin_recheck = {s: ids for s, ids in
+                          kin_held_scenes(new, result.changed, skip=scene_id).items()
+                          if s not in gone and _has_prose(project_dir, s)}
     if result.changed:
         # #632: the narrower rule (a compatible type, mentions only in
         # knowledge and relationship facts) for what the prose changed; a
@@ -3033,11 +3177,14 @@ def _after_commit(project_dir, result, holding, pending_reason, prose, command, 
         pending_reason += (f' [{len(result.disputed)} fact(s) recorded as disputed: '
                            + '; '.join(_one_line(st)[:80] for st, _ in result.disputed[:3])
                            + ('; ...' if len(result.disputed) > 3 else '') + ']')
+    if holding is not None and result.kin_disputed:
+        # #794's review SF-1: and the facts held for a kinship
+        pending_reason += f' [{_kin_reason(scene_id, [r for r, _ in result.kin_found])}]'
     try:
         if holding is not None:
             mark_pending(project_dir, scene_id, PROVISIONAL, pending_reason)
         else:
-            clear_pending(project_dir, scene_id)
+            settle_pending(project_dir, scene_id)
         for sid in result.recheck:
             # one waiting for another reason stays as it is; one waiting
             # for a re-check adds what this commit changed (#789)
@@ -3046,6 +3193,11 @@ def _after_commit(project_dir, result, holding, pending_reason, prose, command, 
                          f're-check: {scene_id} changed {len(result.changed)} fact(s) '
                          f'its facts depend on' + (f' ({why})' if why else ''),
                          None if sid in result.recheck_whole else result.recheck_asks)
+        for sid, ids in result.kin_recheck.items():
+            if sid not in result.recheck:   # #794's review RR-4: a full re-check
+                mark_recheck(project_dir, sid,
+                             f're-check: {scene_id} changed {", ".join(ids)}, which facts of '
+                             f'it held as disputed for a kinship disagree with', None)
         for f, why in result.source_backed:
             mark_source_fix(project_dir, f.established_scene,
                             f'{scene_id} tells it the source\'s way and this scene does not: '
@@ -3059,7 +3211,7 @@ def _after_commit(project_dir, result, holding, pending_reason, prose, command, 
     except GateError as e:   # the ledger is written; say why the list wasn't updated
         from storyforge.common import log
         log(f'WARNING: {scene_id} passed, but {PENDING_PATH} could not be updated: {e}. '
-            f'Fix it by hand: remove {scene_id}\'s row'
+            f'Fix it by hand: {settle_by_hand(scene_id)}'
             + (f' and add {", ".join(result.recheck)} for a re-check' if result.recheck else '')
             + '.')
 
@@ -6091,14 +6243,15 @@ def _gate_narrow(project_dir: str, scene_id: str, plan: NarrowPlan, *, log_dir: 
     try:
         if result.passed:
             record_blocked(project_dir, scene_id, command, [])
-            clear_pending(project_dir, scene_id)
+            settle_pending(project_dir, scene_id)   # #794's review SF-1
         else:
             record_blocked(project_dir, scene_id, command,
                            [f for f in result.findings if f.kind == 'contradiction'],
                            prose=plan.prose)
     except (GateError, OSError) as e:
         log(f'WARNING: {scene_id}: {BLOCKED_PATH} or {PENDING_PATH} could not be updated '
-            f'({e}); ' + (f'remove {scene_id}\'s rows by hand' if result.passed else
+            f'({e}); ' + (f'remove its {BLOCKED_PATH} rows by hand, and '
+                          f'{settle_by_hand(scene_id)}' if result.passed else
                           'its contradictions can\'t be accepted until a check records them'))
     return result
 
@@ -6160,11 +6313,11 @@ def _keep_committed(project_dir: str, result: GateResult, command: str) -> None:
         record_reported(project_dir, result.scene_id, command, result.inherited,
                         prose=result._ctx.prose, keep_blocking=result.blocking_skipped)
         record_blocked(project_dir, result.scene_id, command, [])
-        clear_pending(project_dir, result.scene_id)
+        settle_pending(project_dir, result.scene_id)   # #794's review SF-1
     except (GateError, OSError) as e:
         log(f'WARNING: {result.scene_id} kept its facts, but {REPORTED_PATH}, {BLOCKED_PATH} '
-            f'or {PENDING_PATH} could not be updated ({e}); remove its rows from the last '
-            f'two by hand')
+            f'or {PENDING_PATH} could not be updated ({e}); remove its {BLOCKED_PATH} rows by '
+            f'hand, and {settle_by_hand(result.scene_id)}')
 
 
 def _whole_failed(project_dir: str, scene_id: str) -> None:
@@ -6326,12 +6479,14 @@ def _from_reading(f: Finding) -> str:
 
 def applied_lines(result: GateResult) -> list[str]:
     """The NOTE lines for the links extraction applied in its own way
-    (`ENDS_MOVED`, `ID_PREFIX`, `UNOFFERED`, `ENDS_HERE`), as `report_lines`
+    (`ENDS_MOVED`, `ID_PREFIX`, `UNOFFERED`, `ENDS_HERE`), and for the facts
+    held for a kinship the ledger gives otherwise (#794), as `report_lines`
     words them."""
-    return [f'NOTE ({_REPORTED_LABEL[kind]}): '
-            + '; '.join(_one_line(i) for i in result.problems.get(kind, []))
-            for kind in (ENDS_MOVED, ID_PREFIX, UNOFFERED, ENDS_HERE) + _CLAIM_KINDS
-            if result.problems.get(kind)] + claim_lines(result) + _held_slips_line(result)
+    return ([f'NOTE ({_REPORTED_LABEL[kind]}): '
+             + '; '.join(_one_line(i) for i in result.problems.get(kind, []))
+             for kind in (ENDS_MOVED, ID_PREFIX, UNOFFERED, ENDS_HERE) + _CLAIM_KINDS
+             if result.problems.get(kind)] + claim_lines(result) + _held_slips_line(result)
+            + kinship_lines(result))
 
 
 def claim_lines(result: GateResult) -> list[str]:
@@ -6496,6 +6651,7 @@ def report_lines(result: GateResult) -> list[str]:
                      f'accepted, `storyforge check --accept {result.scene_id}`, or a '
                      f're-check clears it: states what stopped the commit): '
                      + '; '.join(_one_line(st) for st, _ in result.disputed))
+    lines += kinship_lines(result)
     if result.kept_stating:
         lines.append('NOTE (kept as it was, from unchanged prose, though it states '
                      + ('what stopped the commit' if result.provisional else
@@ -6686,11 +6842,16 @@ def mark_recheck(project_dir: str, scene_id: str, reason: str,
     gains `changed`, or loses the tag when `changed` names nothing (a full
     gate). A re-check listing with no tag keeps none: what listed it isn't
     named, so a narrower re-check could miss it. A scene waiting for
-    anything else stays as it is (it gets a full gate). Returns whether the
-    scene was newly listed."""
+    anything else stays as it is (it gets a full gate), except one listed
+    `KIN_HELD`, which passed: it becomes `RECHECK` for a full gate, which
+    reads its kinship-held facts again (#794's review RR-4). Returns
+    whether the scene was newly listed."""
     from storyforge.common import csv_safe
     rows = pending(project_dir)
     old = rows.get(scene_id)
+    if old is not None and old['command'] == KIN_HELD:
+        mark_pending(project_dir, scene_id, RECHECK, reason)
+        return True
     if old is None:
         mark_pending(project_dir, scene_id, RECHECK,
                      reason + (f' {_changed_tag(changed)}' if changed else ''))
@@ -6718,6 +6879,70 @@ def clear_pending(project_dir: str, scene_id: str) -> None:
     rows = pending(project_dir)
     if rows.pop(scene_id, None) is not None:
         _write_pending(project_dir, rows)
+
+
+#: #794's review SF-1: the pending command of a scene that passed with facts
+#: held as disputed for a kinship the ledger gives otherwise (`is_kin_held`):
+#: its other facts are in force, as a provisional scene's are, and `write`
+#: treats it as one (`cmd_write.GateBlockers`); `check --pending` gates it
+#: again, which brings the facts into force once the prose or the facts
+#: they disagree with are fixed
+KIN_HELD = 'kin-held'
+
+
+def _kin_reason(scene_id: str, held: list[dict[str, str]]) -> str:
+    """The pending reason for `held`, a scene's kinship-held facts."""
+    ids = list(dict.fromkeys(i for r in held for i in ledger.kin_held_ids(r)))
+    return (f'{len(held)} fact(s) recorded as disputed, stating a kinship the ledger gives '
+            f'otherwise ({kin_remedy(scene_id, ids)}): '
+            + '; '.join(_one_line(r.get('statement', ''))[:80] for r in held[:3])
+            + ('; ...' if len(held) > 3 else ''))
+
+
+def settle_pending(project_dir: str, scene_id: str) -> None:
+    """A scene passed: take it off `PENDING_PATH`, unless the ledger holds
+    facts of it as disputed for a kinship (#794's review SF-1: the pass
+    leaves them out of force, and nothing else would say so once the run's
+    report scrolls by): then it is listed `KIN_HELD`, naming them.
+
+    Raises:
+        GateError: the ledger or `PENDING_PATH` can't be read."""
+    try:
+        held = [r for r in ledger.load(project_dir) if is_kin_held(r)
+                and (r.get('scene_id') or '').strip() == scene_id]
+    except (ledger.LedgerError, OSError, UnicodeDecodeError) as e:
+        raise GateError(f'{scene_id}: the ledger can\'t be read to see whether facts of the '
+                        f'scene are held for a kinship ({e})') from e
+    if held:
+        mark_pending(project_dir, scene_id, KIN_HELD, _kin_reason(scene_id, held))
+    else:
+        clear_pending(project_dir, scene_id)
+
+
+def settle_by_hand(scene_id: str) -> str:
+    """#794's review RR-5: what to do by hand when `settle_pending` failed,
+    for a warning: the scene's row may need to stay, listed `KIN_HELD`."""
+    return (f'remove {scene_id}\'s row from {PENDING_PATH}, unless the ledger holds facts of '
+            f'it as disputed for a kinship (`reviewed` held:...kin:): then list it '
+            f'{KIN_HELD}; `storyforge check {scene_id}` sets the row either way')
+
+
+def kin_held_scenes(rows: list[dict[str, str]], fact_ids, skip: str = '') -> dict[str, list[str]]:
+    """#794's review RR-4: scene → the facts of `fact_ids` that its facts
+    held as disputed for a kinship name in their stamp (`ledger.kin_held_ids`),
+    in any reading order (`ledger.dependents` looks only at later scenes),
+    other than `skip`'s: when one of those facts changes or is rejected, the
+    scene is listed for a full re-check (`mark_recheck`), which may bring
+    its held facts into force."""
+    wanted = set(fact_ids)
+    out: dict[str, list[str]] = {}
+    for r in rows:
+        sid = (r.get('scene_id') or '').strip()
+        hit = [i for i in ledger.kin_held_ids(r) if i in wanted]
+        if sid and sid != skip and hit:
+            out.setdefault(sid, [])
+            out[sid] += [i for i in hit if i not in out[sid]]
+    return out
 
 
 # ============================================================================
@@ -7283,9 +7508,12 @@ def _list_for_force(project_dir: str, scene_id: str, rows: list[dict[str, str]],
     return scenes
 
 
-def held_facts(project_dir: str, scene_ids: list[str] | None = None) -> dict[str, list[str]]:
+def held_facts(project_dir: str, scene_ids: list[str] | None = None,
+               kin: bool | None = None) -> dict[str, list[str]]:
     """Scene id → the statements of its commitments recorded as disputed
-    (#735, `is_held`), for the scenes named (every scene: None).
+    (#735, `is_held`), for the scenes named (every scene: None); with
+    `kin` True only those held for a kinship (`is_kin_held`), False only
+    the others (#794's review CR-3: `check --accept` never brings those in).
 
     Raises:
         GateError: the ledger can't be read."""
@@ -7296,6 +7524,8 @@ def held_facts(project_dir: str, scene_ids: list[str] | None = None) -> dict[str
     out: dict[str, list[str]] = {}
     for r in rows:
         sid = (r.get('scene_id') or '').strip()
+        if kin is not None and is_kin_held(r) != kin:
+            continue
         if is_held(r) and (scene_ids is None or sid in scene_ids):
             out.setdefault(sid, []).append(r.get('statement', ''))
     return out

@@ -130,8 +130,15 @@ def main(argv=None):
 
     # Scenes waiting on the gate (#556's review): a provisional commit from
     # `write --keep-going` is the author's to fix; a warning, never blocking
-    from storyforge.status import gate_waiting
-    waiting = gate_waiting(project_dir)
+    from storyforge import gate
+    from storyforge.status import gate_waiting, split_kin_held
+    waiting, kin = split_kin_held(gate_waiting(project_dir))
+    if kin:   # #794's review RR-3: passed; a reminder, counted apart
+        say(f'WARNING: {len(kin)} scene(s) passed with facts held as disputed, stating a '
+            f'kinship the ledger gives otherwise (listed {gate.KIN_HELD} in '
+            f'working/gate-pending.csv):')
+        for row in kin[:20]:
+            say(f"  {row['scene_id']}: {gate.kin_remedy(row['scene_id'], [])}")
     if waiting:
         provisional = sum(r['command'] == 'provisional' for r in waiting)
         say(f'WARNING: {len(waiting)} scene(s) waiting on the gate in working/gate-pending.csv'

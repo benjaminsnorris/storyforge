@@ -433,6 +433,15 @@ def gate_waiting(project_dir: str) -> list[dict[str, str]]:
     return out
 
 
+def split_kin_held(rows: list[dict[str, str]]) -> tuple[list[dict[str, str]],
+                                                         list[dict[str, str]]]:
+    """`gate_waiting`'s rows as (waiting on the gate, listed `gate.KIN_HELD`):
+    a kin-held scene passed, its listing a reminder (#794's review RR-3)."""
+    from storyforge import gate
+    return ([r for r in rows if r['command'] != gate.KIN_HELD],
+            [r for r in rows if r['command'] == gate.KIN_HELD])
+
+
 def gate_advisory(project_dir: str) -> tuple[list[dict[str, str]], list[str]]:
     """#642: the advisory findings the gate reported but didn't stop on:
     broken promises, the typed knowledge check's (`gate.is_knowledge_row`) and
@@ -780,10 +789,23 @@ def build_status(project_dir: str, medium: str = 'novel') -> dict:
     # stays next and the check comes after it. When every scene left to
     # draft is held, write would draft nothing: the check comes first
     # (#641's review, CR-2)
-    waiting = gate_waiting(project_dir)
+    waiting, kin = split_kin_held(gate_waiting(project_dir))
     for row in waiting:
         blockers.append({'source': 'gate', 'level': -1,
                          'detail': f"{row['scene_id']} ({row['command']}): {row['reason']}"})
+    # #794's review RR-3: a kin-held scene passed; a reminder, counted apart,
+    # and never a reason to send forge to the check (a re-gate of unchanged
+    # prose would hold the same facts again)
+    from storyforge import gate
+    if kin:
+        blockers.append({'source': 'gate', 'level': -1,
+                         'detail': f'{len(kin)} scene(s) passed with facts held as disputed, '
+                                   f'stating a kinship the ledger gives otherwise (listed '
+                                   f'{gate.KIN_HELD}, not waiting on the gate)'})
+    for row in kin:
+        blockers.append({'source': 'gate', 'level': -1,
+                         'detail': f"{row['scene_id']} ({row['command']}): "
+                                   f"{gate.kin_remedy(row['scene_id'], [])}; {row['reason']}"})
     if waiting:
         provisional = sum(r['command'] == 'provisional' for r in waiting)
         listed = (f'{len(waiting)} scene(s) in working/gate-pending.csv'
