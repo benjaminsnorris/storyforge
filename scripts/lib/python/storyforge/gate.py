@@ -1472,36 +1472,58 @@ _STATED_FIELDS = ('physical_state_in', 'physical_state_out', 'knowledge_in',
                   'knowledge_out', 'key_actions', 'outcome')
 
 
-def _numbers(text: str) -> list[tuple[int, int]]:
-    """Each number `text` states, as (value, end offset): digits, a number
-    word ("nine", "twenty") or an ordinal ("ninth", "9th"). Compound
-    words count word by word ("twenty three" is 20 and 3)."""
+#: The units a time count counts in (#801), by length in days: a day and a
+#: night are one unit. Not continuity's time-of-day words ("three in the
+#: morning" is a clock time, not a count) or seasons
+_COUNT_UNITS = {'hour': 1 / 24, 'day': 1, 'night': 1, 'week': 7, 'fortnight': 14,
+                'month': 30, 'year': 365}
+
+
+def _numbers(text: str) -> list[tuple[int, int, int]]:
+    """Each number `text` states, as (value, start, end offset): digits
+    ("9", "9th"), a number word ("nine", "twenty-nine", "twenty nine") or
+    an ordinal ("ninth"). "no one" states none."""
     from storyforge.continuity import _ORDINALS, _SMALL, _TENS
+    units = {k: v for k, v in {**_SMALL, **_ORDINALS}.items() if 0 < v < 10}
     words = {**_SMALL, **_TENS, **_ORDINALS}
-    out = []
-    for m in re.finditer(r'\b(\d+)(?:st|nd|rd|th)?\b|\b([a-z]+)\b', text.lower()):
+    low = text.lower()
+    toks = list(re.finditer(r'(\d+)(?:st|nd|rd|th)?\b|[a-z]+', low))
+    out, i = [], 0
+    while i < len(toks):
+        m = toks[i]
+        nxt = toks[i + 1] if i + 1 < len(toks) else None
+        joined = nxt is not None and low[m.end():nxt.start()] in ('-', ' ')
         if m.group(1):
-            out.append((int(m.group(1)), m.end()))
-        elif m.group(2) in words:
-            out.append((words[m.group(2)], m.end()))
+            out.append((int(m.group(1)), m.start(), m.end()))
+        elif m.group() in _TENS and joined and nxt.group() in units:
+            out.append((_TENS[m.group()] + units[nxt.group()], m.start(), nxt.end()))
+            i += 1
+        elif m.group() in words and not (
+                m.group() == 'one' and i and toks[i - 1].group() == 'no'
+                and low[toks[i - 1].end():m.start()] in ('-', ' ')):
+            out.append((words[m.group()], m.start(), m.end()))
+        i += 1
     return out
 
 
 def _time_unit(word: str) -> float | None:
-    """The length in days of a time unit `word` ("nights" 1, "week" 7), so
-    a day and a night are the same unit; None for any other word."""
-    from storyforge.continuity import _UNITS
+    """The length in days of a count unit `word` (`_COUNT_UNITS`: "nights"
+    1, "week" 7); None for any other word."""
     w = word.lower()
-    return _UNITS.get(w, _UNITS.get(w[:-1]) if w.endswith('s') else None)
+    return _COUNT_UNITS.get(w, _COUNT_UNITS.get(w[:-1]) if w.endswith('s') else None)
 
 
 def _time_counts(text: str) -> set[tuple[int, float]]:
     """The time counts `text` states, as (number, unit in days): a number
-    (`_numbers`) followed within two words by a time unit ("captivity 9+
-    days", "nine long nights")."""
+    (`_numbers`) followed by a count unit, at most one word between, with
+    no punctuation or other number in the way ("captivity 9+ days", "nine
+    long nights"; not "three guards, two days" for three)."""
     out = set()
-    for n, end in _numbers(text):
-        for word in re.findall(r'[a-z]+', text[end:].lower())[:3]:
+    nums = _numbers(text)
+    for i, (n, _, end) in enumerate(nums):
+        stop = nums[i + 1][1] if i + 1 < len(nums) else len(text)
+        span = re.split(r'[.,;:!?()"\u201c\u201d]', text[end:stop], maxsplit=1)[0]
+        for word in re.findall(r'[a-z]+', span.lower())[:2]:
             unit = _time_unit(word)
             if unit is not None:
                 out.add((n, unit))
@@ -1509,30 +1531,40 @@ def _time_counts(text: str) -> set[tuple[int, float]]:
     return out
 
 
+#: How a plan conflict found by `_brief_states` is noted (the report heads
+#: it by this, `report_lines`)
+BRIEF_STATES = 'the brief\'s {col} states it: "{item}"'
+
+
 def _brief_states(f: Finding, scene: dict[str, str]) -> str | None:
     """Why a timeline contradiction comes from the brief (#801), for the
-    report, or None: the brief field and item that state the count it is
-    about. A brief item in `_STATED_FIELDS` states a time count
-    (`_time_counts`: "captivity 9+ days"), and the finding's quote states
-    the same number and a time unit of the same length ("this is the ninth
-    time ... the long darks are nights"), and its explanation names the
-    number. claires-cold (E4, 2026-11-28): the brief's "captivity 9+ days"
-    made the drafter write the ninth night; the book has her nine days
-    missing three days later, the open checker called the prose a
-    contradiction, and the fix, which can't change a brief, failed. Only
-    time counts are traced: any other count goes to the fix as before."""
+    report (`BRIEF_STATES`), or None: the brief field and item that state
+    the count it is about. All of: a brief item in `_STATED_FIELDS` states
+    a time count (`_time_counts`: "captivity 9+ days"); the finding's
+    explanation states the same count ("her ninth night"); and its quote
+    states the number and a count unit of the same length, not
+    necessarily together ("this is the ninth time ... the long darks are
+    nights"). claires-cold (E4, 2026-11-28): the brief's "captivity 9+
+    days" made the drafter write the ninth night; the book has her nine
+    days missing three days later, the open checker called the prose a
+    contradiction, and the fix, which can't change a brief, failed.
+
+    Only time counts in `TIM` findings are traced: any other count goes to
+    the fix as before. The known limit: a count the prose gives some other
+    event ("three days ago she rode in", against a brief's "three days
+    without food") still matches."""
     if f.code != 'TIM':
         return None
     from storyforge.must import items
-    quoted = {n for n, _ in _numbers(f.scene_quote)}
+    quoted = {n for n, _, _ in _numbers(f.scene_quote)}
     units = {u for w in re.findall(r'[a-z]+', f.scene_quote.lower())
              if (u := _time_unit(w)) is not None}
-    explained = {n for n, _ in _numbers(f.explanation)}
+    explained = _time_counts(f.explanation)
     for col in _STATED_FIELDS:
         for item in items(scene.get(col) or ''):
-            if any(n in quoted and n in explained and unit in units
+            if any(n in quoted and unit in units and (n, unit) in explained
                    for n, unit in _time_counts(item.text)):
-                return f'the brief\'s {col} states it: "{item.text}"'
+                return BRIEF_STATES.format(col=col, item=item.text)
     return None
 
 
@@ -6250,7 +6282,10 @@ def report_lines(result: GateResult) -> list[str]:
     for f in result.findings:
         if _among(f, result.plan_conflicts):
             note = next((n for g, n in result.speaker_notes if g is f), '')
-            lines.append(f'PLAN CONFLICT (the brief\'s own words contradict the book; fix the '
+            what = ('the brief states a count the book contradicts'
+                    if note.startswith(BRIEF_STATES.split('{')[0])
+                    else 'the brief\'s own words contradict the book')
+            lines.append(f'PLAN CONFLICT ({what}; fix the '
                          f'brief or {f.source}){_from_reading(f)}: {_one_line(f.message())}'
                          + (f' ({_one_line(note)})' if note else ''))
         else:

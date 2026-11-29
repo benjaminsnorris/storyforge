@@ -1273,7 +1273,7 @@
         "usd_spent": 0.0
       },
       "description": "End to end: draft the first scenes of shared-dark Act 1 with write; CP10k, BPS, length, voice",
-      "duration_s": 7.39,
+      "duration_s": 8.67,
       "error": null,
       "frozen": true,
       "gates": [
@@ -1326,8 +1326,8 @@
         "waking-maren: 993 words, 0 contradiction(s), 0 broken promise(s), gate clean (after write would have stopped)",
         "waking-hank: 1024 words, 0 contradiction(s), 0 broken promise(s), gate false alarm (after write would have stopped)",
         "gate: 4 scene(s) gated, 3 fixed, 2 still failing after the fixes (write would stop at the first; E4 drafts on): claires-cold, waking-hank",
-        "  claires-cold: PLAN CONFLICT (the brief's own words contradict the book; fix the brief or diner) [open checker] [from the first run; its words untouched by the fix]: TIM contradicts diner: \"Nine. Claire has decided ",
-        "  claires-cold: PLAN CONFLICT (the brief's own words contradict the book; fix the brief or missing-persons) [reading 2] [open checker] [from the first run; its words untouched by the fix]: TIM contradicts missing-per",
+        "  claires-cold: PLAN CONFLICT (the brief states a count the book contradicts; fix the brief or diner) [open checker] [from the first run; its words untouched by the fix]: TIM contradicts diner: \"Nine. Claire has deci",
+        "  claires-cold: PLAN CONFLICT (the brief states a count the book contradicts; fix the brief or missing-persons) [reading 2] [open checker] [from the first run; its words untouched by the fix]: TIM contradicts missing",
         "  claires-cold: ADVISORY (a broken promise; not blocking: the brief is a plan and the prose stands. Amend the brief, or mark the beat `must:` to require it; listed in working/gate-advisory.csv) [questions]: PRM the b",
         "  claires-cold: ADVISORY (a broken promise; not blocking: the brief is a plan and the prose stands. Amend the brief, or mark the beat `must:` to require it; listed in working/gate-advisory.csv) [questions]: PRM the b",
         "  claires-cold: NOTE (unplaced): maren-reads-bridge-somatically; hank-contamination-through-hands; hanks-professional-language-colonized",
@@ -1351,7 +1351,7 @@
         "Judge stands in for the plan's human spot-check (still owed). Drafted sequentially and gated, as write does by default; batch mode is refused under a cassette."
       ],
       "stale": null,
-      "started_at": "2026-11-29T05:03:39+00:00",
+      "started_at": "2026-11-29T05:11:43+00:00",
       "status": "pass",
       "suite": "e4-generation"
     },
