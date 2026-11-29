@@ -589,11 +589,23 @@ def mark(rows: list[dict[str, str]], ids: list[str], verdict: str, *,
                 f'the fact that superseded it, or mark this one seen')
     # #735's review CR-3: a disputed fact's `reviewed` links it to the
     # finding it states; a mark would cut it from `check --accept`
-    disputed = [i for i in ids if is_disputed(by_id[i])]
+    # (#794's review CR-3: or the facts whose kinship it disagrees with)
+    from storyforge import ledger
+    kin =[i for i in ids if is_disputed(by_id[i]) and ledger.kin_held_ids(by_id[i])]
+    disputed = [i for i in ids if is_disputed(by_id[i]) and i not in kin]
+    problems = []
     if disputed:
-        raise ValueError(f'recorded as disputed (a provisional commit held them for a '
-                         f'finding), so not marked: {", ".join(disputed)}. Accept the finding '
-                         f'(`storyforge check --accept SCENE`) or check the scene again')
+        problems.append(f'recorded as disputed (a provisional commit held them for a '
+                        f'finding), so not marked: {", ".join(disputed)}. Accept the finding '
+                        f'(`storyforge check --accept SCENE`) or check the scene again')
+    for i in kin:
+        scene = (by_id[i].get('scene_id') or '').strip() or 'SCENE'
+        held_by = ', '.join(ledger.kin_held_ids(by_id[i]))
+        problems.append(f'{i} is recorded as disputed, stating a kinship the ledger gives '
+                        f'otherwise, so not marked: fix the prose or the fact(s) {held_by}, '
+                        f'then `storyforge check {scene}`')
+    if problems:
+        raise ValueError('; '.join(problems))
     stamp = f'{verdict}:{date or datetime.now().strftime("%Y-%m-%d")}'
     changed = []
     for i in dict.fromkeys(ids):

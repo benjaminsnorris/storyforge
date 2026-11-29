@@ -248,8 +248,17 @@ def _run(args, emit):
         ids = [r['id'] for r in digest.facts if not audit.is_disputed(r)]
         skipped = len(digest.facts) - len(ids)
         if skipped:   # #735's review CR-3: never cut a disputed fact's link
-            digest.notes.append(f'{skipped} fact(s) recorded as disputed left unmarked: '
-                                f'`storyforge check --accept SCENE` brings one into force')
+            kin = sum(1 for r in digest.facts if audit.is_disputed(r)
+                      and ledger.kin_held_ids(r))
+            if skipped - kin:
+                digest.notes.append(f'{skipped - kin} fact(s) recorded as disputed left '
+                                    f'unmarked: `storyforge check --accept SCENE` brings one '
+                                    f'into force')
+            if kin:   # #794's review CR-3: accepting a finding doesn't
+                digest.notes.append(f'{kin} fact(s) recorded as disputed, stating a kinship '
+                                    f'the ledger gives otherwise, left unmarked: fix the prose '
+                                    f'or the fact it disagrees with, then `storyforge check '
+                                    f'SCENE`')
     else:
         ids = args.ids
     if not ids:
