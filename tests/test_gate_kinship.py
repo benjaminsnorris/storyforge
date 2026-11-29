@@ -382,6 +382,25 @@ class TestItStaysListed:
         assert SCENE not in cmd_write.GateBlockers(project_dir, narrow=True).waiting
 
 
+class TestSettleFailure:
+    def test_the_warning_says_to_list_it_kin_held(self, project_dir, tmp_path, monkeypatch):
+        """#794's review RR-5: not just "remove its row"."""
+        from storyforge import common
+        said = []
+        monkeypatch.setattr(common, 'log', lambda m, *a, **k: said.append(m))
+
+        def fail(project_dir, scene_id):
+            raise gate.GateError('pending list unwritable')
+        monkeypatch.setattr(gate, 'settle_pending', fail)
+        _registry(project_dir)
+        result = _gate(project_dir, tmp_path, [_relationship()])
+        assert result.committed
+        warning = [m for m in said if 'could not be updated' in m]
+        assert len(warning) == 1 and gate.KIN_HELD in warning[0]
+        assert f'storyforge check {SCENE}' in warning[0]
+        assert gate.settle_by_hand(SCENE) in warning[0]
+
+
 class TestMessages:
     def test_audit_mark_names_the_kinship_remedy(self, project_dir, tmp_path):
         """#794's review CR-3: not "accept the finding"."""

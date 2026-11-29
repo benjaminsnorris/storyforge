@@ -3178,7 +3178,7 @@ def _after_commit(project_dir, result, holding, pending_reason, prose, command, 
     except GateError as e:   # the ledger is written; say why the list wasn't updated
         from storyforge.common import log
         log(f'WARNING: {scene_id} passed, but {PENDING_PATH} could not be updated: {e}. '
-            f'Fix it by hand: remove {scene_id}\'s row'
+            f'Fix it by hand: {settle_by_hand(scene_id)}'
             + (f' and add {", ".join(result.recheck)} for a re-check' if result.recheck else '')
             + '.')
 
@@ -6091,7 +6091,8 @@ def _gate_narrow(project_dir: str, scene_id: str, plan: NarrowPlan, *, log_dir: 
                            prose=plan.prose)
     except (GateError, OSError) as e:
         log(f'WARNING: {scene_id}: {BLOCKED_PATH} or {PENDING_PATH} could not be updated '
-            f'({e}); ' + (f'remove {scene_id}\'s rows by hand' if result.passed else
+            f'({e}); ' + (f'remove its {BLOCKED_PATH} rows by hand, and '
+                          f'{settle_by_hand(scene_id)}' if result.passed else
                           'its contradictions can\'t be accepted until a check records them'))
     return result
 
@@ -6156,8 +6157,8 @@ def _keep_committed(project_dir: str, result: GateResult, command: str) -> None:
         settle_pending(project_dir, result.scene_id)   # #794's review SF-1
     except (GateError, OSError) as e:
         log(f'WARNING: {result.scene_id} kept its facts, but {REPORTED_PATH}, {BLOCKED_PATH} '
-            f'or {PENDING_PATH} could not be updated ({e}); remove its rows from the last '
-            f'two by hand')
+            f'or {PENDING_PATH} could not be updated ({e}); remove its {BLOCKED_PATH} rows by '
+            f'hand, and {settle_by_hand(result.scene_id)}')
 
 
 def _whole_failed(project_dir: str, scene_id: str) -> None:
@@ -6757,6 +6758,14 @@ def settle_pending(project_dir: str, scene_id: str) -> None:
         mark_pending(project_dir, scene_id, KIN_HELD, _kin_reason(scene_id, held))
     else:
         clear_pending(project_dir, scene_id)
+
+
+def settle_by_hand(scene_id: str) -> str:
+    """#794's review RR-5: what to do by hand when `settle_pending` failed,
+    for a warning: the scene's row may need to stay, listed `KIN_HELD`."""
+    return (f'remove {scene_id}\'s row from {PENDING_PATH}, unless the ledger holds facts of '
+            f'it as disputed for a kinship (`reviewed` held:...kin:): then list it '
+            f'{KIN_HELD}; `storyforge check {scene_id}` sets the row either way')
 
 
 def kin_held_scenes(rows: list[dict[str, str]], fact_ids, skip: str = '') -> dict[str, list[str]]:

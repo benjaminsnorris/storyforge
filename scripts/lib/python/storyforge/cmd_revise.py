@@ -888,8 +888,8 @@ def _gate_pass_scenes(project_dir: str, scene_ids: list[str], pass_name: str,
                 # (#794's review SF-1: a scene with kinship-held facts stays listed)
                 gate.settle_pending(project_dir, sid)
             except gate.GateError as e:
-                log(f'  WARNING: {sid} passed, but {gate.PENDING_PATH} still lists it as '
-                    f'not gated ({e}); remove its row.')
+                log(f'  WARNING: {sid} passed, but {gate.PENDING_PATH} could not be '
+                    f'settled ({e}); {gate.settle_by_hand(sid)}.')
         else:
             log(f'  ERROR: the gate did not pass the revision of {sid}: {why}')
             failed.append(f'{sid} (the gate did not pass it: {why})')
