@@ -1124,6 +1124,95 @@ class TestInheritedAndPlanConflicts:
         assert line.startswith('PLAN CONFLICT') and 'fix the brief or act1-sc01' in line
         assert gate.blocking_lines([line]) == [line]
 
+    #: claires-cold's finding (E4, 2026-11-28, #801), its brief's count
+    NINTH = ('Nine. Claire has decided the long darks are nights because she needs a word '
+             'for them, and this is the ninth time the bar has lifted after one.')
+    NINTH_WHY = ('This scene is on day -2 and says Claire is on her ninth night in captivity. '
+                 'Day 1 says she has been missing nine days.')
+
+    def _ninth(self, project_dir, tmp_path, state_in='Claire: wrists zip-tied; captivity 9+ days',
+               col='physical_state_in', quote=None, **finding):
+        quote = quote or self.NINTH
+        _set_brief(project_dir, **{col: state_in})
+        with open(os.path.join(project_dir, 'scenes', f'{SCENE}.md'), 'a') as f:
+            f.write(f'\n\n{quote}\n')
+        finding = {**_contradiction(), 'scene_quote': quote, 'explanation': self.NINTH_WHY,
+                   **finding}
+        result = _gate(project_dir, tmp_path, [_commitment()], findings=[finding])
+        # verified, so whichever way it goes is the plan-conflict rule's doing
+        assert len(result.check.findings) == 1 and result.check.unverified == []
+        return result
+
+    @pytest.mark.parametrize('col', ['physical_state_in', 'knowledge_out', 'key_actions'])
+    def test_a_time_count_the_brief_states_is_a_plan_conflict(self, project_dir, tmp_path, col):
+        """#801: claires-cold's brief has "captivity 9+ days"; the prose
+        made it her ninth night and the book her sixth. The fix can't change
+        the brief, so the author gets it, told which field states it."""
+        result = self._ninth(project_dir, tmp_path, col=col)
+        assert not result.passed
+        assert [f.scene_quote for f in result.plan_conflicts] == [self.NINTH]
+        assert gate.problems_to_fix(result) == []
+        line = next(x for x in gate.report_lines(result) if 'TIM' in x)
+        assert line.startswith('PLAN CONFLICT (the brief states a count the book contradicts; '
+                               'fix the brief or act1-sc01)')
+        assert f'the brief\'s {col} states it: "captivity 9+ days"' in line
+
+    def test_a_count_the_brief_does_not_state_still_goes_to_the_fix(self, project_dir, tmp_path):
+        result = self._ninth(project_dir, tmp_path, state_in='Claire: captivity 6 days')
+        assert result.plan_conflicts == [] and gate.problems_to_fix(result)
+
+    def test_the_count_must_be_in_time_units_of_the_same_length(self, project_dir, tmp_path):
+        result = self._ninth(project_dir, tmp_path, state_in='Claire: captivity 9 weeks')
+        assert result.plan_conflicts == [] and gate.problems_to_fix(result)
+
+    def test_only_a_timeline_contradiction_is_traced_to_the_count(self, project_dir, tmp_path):
+        """claires-cold's heater finding (PHY) quotes "Nine nights" too, but
+        is about the heater: it stays the fix's."""
+        result = self._ninth(project_dir, tmp_path, code='PHY')
+        assert result.plan_conflicts == [] and gate.problems_to_fix(result)
+
+    def test_the_explanation_must_state_the_count(self, project_dir, tmp_path):
+        result = self._ninth(project_dir, tmp_path,
+                             explanation='Nine is wrong: the bar is a door, not a hatch.')
+        assert result.plan_conflicts == [] and gate.problems_to_fix(result)
+
+    def test_the_quote_must_state_the_number(self, project_dir, tmp_path):
+        result = self._ninth(project_dir, tmp_path,
+                             quote='Claire has decided the long darks are nights.')
+        assert result.plan_conflicts == [] and gate.problems_to_fix(result)
+
+    def test_a_clock_time_is_not_a_count(self, project_dir, tmp_path):
+        """PR #802 review: "three in the morning" against waking-hank's
+        "sleep deprivation 3 nights" is a time of day, not the brief's
+        count."""
+        result = self._ninth(project_dir, tmp_path, state_in='sleep deprivation 3 nights',
+                             quote='It was three in the morning when Hank reached the shed.',
+                             explanation='Day 2 has him at the shed at three in the afternoon.')
+        assert result.plan_conflicts == [] and gate.problems_to_fix(result)
+
+    def test_a_number_counting_something_else_is_not_the_count(self, project_dir, tmp_path):
+        """PR #802 review: the quote's "nine" counts guards, and its nights
+        are two; the explanation doesn't count nine nights."""
+        result = self._ninth(project_dir, tmp_path, state_in='captivity 9 days',
+                             quote='Nine guards stood watch; two nights had passed.',
+                             explanation='Day 2 has two guards, not nine, and three nights.')
+        assert result.plan_conflicts == [] and gate.problems_to_fix(result)
+
+    @pytest.mark.parametrize('text,counts', [
+        ('captivity 9+ days', {(9, 1)}),
+        ('nine long nights', {(9, 1)}),
+        ('the ninth night', {(9, 1)}),
+        ('her 9th day', {(9, 1)}),
+        ('twenty-nine days', {(29, 1)}),
+        ('twenty nine weeks', {(29, 7)}),
+        ('three guards, two days', {(2, 1)}),
+        ('nine guards', set()),
+        ('three in the morning', set()),
+        ('no one came for two nights', {(2, 1)}),
+    ])
+    def test_time_counts(self, text, counts):
+        assert gate._time_counts(text) == counts
+
     def test_inherited_wins_over_plan_conflict(self, project_dir, tmp_path):
         quote = 'It was there forty years ago.'
         finding = {**_contradiction(), 'scene_quote': quote}
