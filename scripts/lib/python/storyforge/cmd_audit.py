@@ -362,8 +362,11 @@ def _reject_recheck(project_dir: str, rows: list[dict], fact_ids: list[str]) -> 
         revise = bool(scene) and scene in order and scene not in gone \
             and gate._has_prose(project_dir, scene)
         after = order.get(scene, -1) if scene else -1
+        # #794's review RR-4: a scene holding facts against its kinship, in
+        # any reading order, its listing a reminder (kin-held, never waiting)
+        kin = set(gate.kin_held_scenes(rows, [fid], skip=scene)) & set(order)
         candidates = sorted({s for s in set(one.scenes) | set(briefs.get(fid, []))
-                             if order.get(s, -1) > after}, key=order.get)
+                             if order.get(s, -1) > after} | kin, key=order.get)
         info = {'scene': scene, 'revise': revise, 'recheck': [], 'later': [],
                 'not_listed': [f'{s} (its brief names it, but it is not in scenes.csv)'
                                for s in sorted(set(briefs.get(fid, [])) - set(order))],
@@ -375,7 +378,7 @@ def _reject_recheck(project_dir: str, rows: list[dict], fact_ids: list[str]) -> 
                 info['not_listed'].append(f'{sid} (no prose yet)')
             elif revise:
                 info['later'].append(sid)
-            elif sid in waiting and waiting[sid]['command'] != gate.RECHECK:
+            elif sid in waiting and waiting[sid]['command'] not in (gate.RECHECK, gate.KIN_HELD):
                 info['not_listed'].append(f'{sid} (already waiting on the gate: '
                                           f'{waiting[sid]["command"]})')
             else:

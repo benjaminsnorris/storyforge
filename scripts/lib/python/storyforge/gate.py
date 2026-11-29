@@ -436,6 +436,9 @@ class GateResult:
     #: (row, its `kinship.Conflict`s) for each fact `_hold_kinship` held,
     #: stamped by `_stamp_kinship` once ids are carried
     kin_found: list = field(default_factory=list, repr=False)
+    #: on commit (#794's review RR-4): scene → the changed facts its
+    #: kinship-held facts name (`kin_held_scenes`), listed for a full re-check
+    kin_recheck: dict[str, list[str]] = field(default_factory=dict)
     #: on commit (#632): (statement, finding) for each kept (`steady`) fact
     #: the hold-back would have taken: it stays as it was, since its prose
     #: didn't change, and is reported
@@ -3026,6 +3029,11 @@ def _write_commit(project_dir, result, holding, rows, old_rows, order, ended_bef
                                          ^ _ended_here(result.proposed, here_ids))
                        if i not in result.changed]
     result.changed += [i for i in revised_rejection if i not in result.changed]
+    # #794's review RR-4: scenes holding facts against one that changed
+    gone = _gone_scenes(project_dir) if result.changed else set()
+    result.kin_recheck = {s: ids for s, ids in
+                          kin_held_scenes(new, result.changed, skip=scene_id).items()
+                          if s not in gone and _has_prose(project_dir, s)}
     if result.changed:
         # #632: the narrower rule (a compatible type, mentions only in
         # knowledge and relationship facts) for what the prose changed; a
@@ -3152,6 +3160,11 @@ def _after_commit(project_dir, result, holding, pending_reason, prose, command, 
                          f're-check: {scene_id} changed {len(result.changed)} fact(s) '
                          f'its facts depend on' + (f' ({why})' if why else ''),
                          None if sid in result.recheck_whole else result.recheck_asks)
+        for sid, ids in result.kin_recheck.items():
+            if sid not in result.recheck:   # #794's review RR-4: a full re-check
+                mark_recheck(project_dir, sid,
+                             f're-check: {scene_id} changed {", ".join(ids)}, which facts of '
+                             f'it held as disputed for a kinship disagree with', None)
         for f, why in result.source_backed:
             mark_source_fix(project_dir, f.established_scene,
                             f'{scene_id} tells it the source\'s way and this scene does not: '
@@ -6669,11 +6682,16 @@ def mark_recheck(project_dir: str, scene_id: str, reason: str,
     gains `changed`, or loses the tag when `changed` names nothing (a full
     gate). A re-check listing with no tag keeps none: what listed it isn't
     named, so a narrower re-check could miss it. A scene waiting for
-    anything else stays as it is (it gets a full gate). Returns whether the
-    scene was newly listed."""
+    anything else stays as it is (it gets a full gate), except one listed
+    `KIN_HELD`, which passed: it becomes `RECHECK` for a full gate, which
+    reads its kinship-held facts again (#794's review RR-4). Returns
+    whether the scene was newly listed."""
     from storyforge.common import csv_safe
     rows = pending(project_dir)
     old = rows.get(scene_id)
+    if old is not None and old['command'] == KIN_HELD:
+        mark_pending(project_dir, scene_id, RECHECK, reason)
+        return True
     if old is None:
         mark_pending(project_dir, scene_id, RECHECK,
                      reason + (f' {_changed_tag(changed)}' if changed else ''))
@@ -6739,6 +6757,24 @@ def settle_pending(project_dir: str, scene_id: str) -> None:
         mark_pending(project_dir, scene_id, KIN_HELD, _kin_reason(scene_id, held))
     else:
         clear_pending(project_dir, scene_id)
+
+
+def kin_held_scenes(rows: list[dict[str, str]], fact_ids, skip: str = '') -> dict[str, list[str]]:
+    """#794's review RR-4: scene → the facts of `fact_ids` that its facts
+    held as disputed for a kinship name in their stamp (`ledger.kin_held_ids`),
+    in any reading order (`ledger.dependents` looks only at later scenes),
+    other than `skip`'s: when one of those facts changes or is rejected, the
+    scene is listed for a full re-check (`mark_recheck`), which may bring
+    its held facts into force."""
+    wanted = set(fact_ids)
+    out: dict[str, list[str]] = {}
+    for r in rows:
+        sid = (r.get('scene_id') or '').strip()
+        hit = [i for i in ledger.kin_held_ids(r) if i in wanted]
+        if sid and sid != skip and hit:
+            out.setdefault(sid, [])
+            out[sid] += [i for i in hit if i not in out[sid]]
+    return out
 
 
 # ============================================================================

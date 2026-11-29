@@ -1132,10 +1132,9 @@ def dependents(rows: list[dict[str, str]], fact_ids: list[str] | set[str],
     - when F has no subject (and, for knowledge, no `known_by`): is of
       F's type. F is then in `.unrelated` still, since a type is a guess
       at what it is about;
-    and the scene F's `resolves` names (the scene that ends it) depends on F,
-    as does a later scene with a fact held as disputed against F's kinship
-    (`kin_held_ids`, #794's review SF-1: it comes into force, or stays held,
-    when F changes).
+    and the scene F's `resolves` names (the scene that ends it) depends on F.
+    (A scene with a fact held as disputed against F's kinship is listed by
+    `gate.kin_held_scenes`, in any order: #794's review RR-4.)
     "Later" is after F's scene; a fact with no scene (backstory) is before
     every scene. Over-includes by design: a needless check costs a call, a
     missed scene is a silent hole (the re-check-set eval, #473, measured
@@ -1192,16 +1191,9 @@ def dependents(rows: list[dict[str, str]], fact_ids: list[str] | set[str],
                 'no subject: only its links, its end and its statement are matched')
         for r in rows:
             rs = (r.get('scene_id') or '').strip()
-            if r is f or rs not in order or order[rs] <= after or rs in scenes:
+            if r is f or r.get('status') != 'binding' or rs not in order or order[rs] <= after:
                 continue
-            if f['id'] in kin_held_ids(r):
-                # #794's review SF-1: a fact held as disputed against F's
-                # kinship comes into force, or stays held, when F changes
-                scenes.add(rs)
-                out.why.setdefault(rs, f'{f["id"]} ({r["id"]} is held as disputed against '
-                                       f'its kinship)')
-                continue
-            if r.get('status') != 'binding':
+            if rs in scenes:
                 continue
             rule = _depends(f, r, keys, subject, names, cache, narrow, guess)
             if rule:

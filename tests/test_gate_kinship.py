@@ -289,13 +289,51 @@ class TestItStaysListed:
         _gate(project_dir, tmp_path, [_relationship()])
         assert SCENE not in gate.pending(project_dir)
 
-    def test_a_change_to_the_fact_lists_the_held_scene(self, project_dir, tmp_path):
+    def test_mark_recheck_makes_it_a_full_recheck(self, project_dir, tmp_path):
+        """#794's review RR-4: a kin-held scene is listed `RECHECK`, no
+        `[changed: ...]` tag (a full gate reads its held facts again)."""
         _registry(project_dir)
         _gate(project_dir, tmp_path, [_relationship()])
-        names, _ = ledger.subject_names(project_dir)
-        found = ledger.dependents(ledger.load(project_dir), ['lenna-wife'],
-                                  ledger.scene_order(project_dir), names=names, narrow=True)
-        assert SCENE in found.scenes and 'held as disputed' in found.why[SCENE]
+        assert gate.mark_recheck(project_dir, SCENE, 're-check: x changed', ['x'])
+        row = gate.pending(project_dir)[SCENE]
+        assert row['command'] == gate.RECHECK and gate.changed_ids(row) is None
+
+    def test_a_later_scene_changing_the_fact_lists_the_earlier_held_scene(
+            self, project_dir, tmp_path):
+        """#794's review RR-4: in any reading order (`dependents` looks only
+        at later scenes)."""
+        from unittest.mock import patch
+        from test_gate import _text, _with_persistence
+        later, edge = 'act2-sc01', 'The edge of the mapped world was not a line on the ground'
+        _registry(project_dir, statement='Haddon works the east galleries.')
+
+        def gate_later(commitments):
+            def fake(path, body, **k):
+                if 'tools' in body:
+                    return _text({'findings': [], 'kept': []})
+                return _text({'commitments': commitments})
+            with patch('storyforge.api._api_request', side_effect=_with_persistence(fake)):
+                return gate.gate_scene(project_dir, later, command='draft',
+                                       log_dir=str(tmp_path / 'later'), extract_model='m',
+                                       check_model='m')
+        gate_later([_commitment(type='relationship', subject='haddon-breck', statement=WIFE,
+                                quote=edge)])
+        wife = next(r['id'] for r in ledger.load(project_dir) if r['statement'] == WIFE)
+        _gate(project_dir, tmp_path, [_relationship()])
+        assert gate.pending(project_dir)[SCENE]['command'] == gate.KIN_HELD
+        result = gate_later([_commitment(statement='The road softens past the edge',
+                                         quote=edge)])
+        assert result.committed and result.kin_recheck == {SCENE: [wife]}
+        assert gate.pending(project_dir)[SCENE]['command'] == gate.RECHECK
+
+    def test_rejecting_the_fact_lists_the_held_scene(self, project_dir, tmp_path):
+        """#794's review RR-4: `audit --mark rejected` on the fact it
+        disagrees with (a registry fact: no prose to revise)."""
+        from storyforge import cmd_audit
+        _registry(project_dir)
+        _gate(project_dir, tmp_path, [_relationship()])
+        found = cmd_audit._reject_recheck(project_dir, ledger.load(project_dir), ['lenna-wife'])
+        assert SCENE in found['lenna-wife']['recheck']
 
     def test_the_snapshot_keeps_it(self, project_dir, tmp_path):
         """#794's review RR-2: its prose passed, so a contradiction already
