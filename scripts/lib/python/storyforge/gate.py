@@ -423,6 +423,12 @@ class GateResult:
     #: of the scene replaces it. Their rows are in `disputed_rows`
     disputed: list[tuple[str, Finding]] = field(default_factory=list)
     disputed_rows: list[dict[str, str]] = field(default_factory=list)
+    #: on commit (#794): (statement, why) for each extracted fact stating a
+    #: kinship the binding facts give otherwise (`_hold_kinship`): recorded
+    #: as disputed (status `pending`, `reviewed` `HELD` + `KIN_KEY` + the
+    #: facts' ids), its row in `disputed_rows`, until the prose or the fact
+    #: it disagrees with is fixed and the scene is checked again
+    kin_disputed: list[tuple[str, str]] = field(default_factory=list)
     #: on commit (#632): (statement, finding) for each kept (`steady`) fact
     #: the hold-back would have taken: it stays as it was, since its prose
     #: didn't change, and is reported
@@ -2149,6 +2155,61 @@ def _hold_back(result: GateResult, also: list[Finding] | None = None,
     result.proposed = keep
 
 
+#: The key a fact held for a kinship conflict (#794) carries in its `HELD`
+#: stamp, before the id of each fact it disagrees with: no finding has it, so
+#: `check --accept` never brings the fact into force; a re-gate does, once
+#: the prose or the fact it disagrees with is fixed
+KIN_KEY = 'kin:'
+
+
+def _hold_kinship(result: GateResult, rows: list[dict[str, str]],
+                  names: dict[str, set[str]]) -> None:
+    """#794 (E8 `governor-014`: "Haddon has a daughter named Lenna"
+    committed binding, of a man whose wife is Lenna): each commitment in
+    `proposed` stating a kinship that a binding fact in `rows` (the ledger
+    without the scene's old commitments: registry facts and the other
+    scenes' commitments) gives otherwise (`kinship.conflicts`) is recorded
+    as disputed, never binding: status `pending`, `reviewed` `HELD` +
+    `KIN_KEY` and the id of each fact it disagrees with. Its row goes to
+    `disputed_rows`, (statement, why naming those facts) to
+    `kin_disputed`, reported. Either side may be wrong (the prose, or the
+    fact), so neither is changed: the author's. A kept (steady) fact is held
+    too: the kinship it states is wrong whatever words it came from. In
+    place on `result`."""
+    from storyforge import kinship
+    if not any(r.get('type') in kinship.TYPES for r in result.proposed):
+        return
+    reader = kinship.Reader(ledger.name_index(names))
+    established = [r for r in rows if r.get('status') == 'binding'
+                   and r.get('type') in kinship.TYPES]
+    keep = []
+    for row in result.proposed:
+        found = kinship.conflicts(row, established, reader)
+        if not found:
+            keep.append(row)
+            continue
+        ids = list(dict.fromkeys(r['id'] for c in found for r in c.against))
+        row['status'] = 'pending'
+        row['reviewed'] = held_stamp([KIN_KEY + i for i in ids])
+        result.disputed_rows.append(row)
+        result.kin_disputed.append((row.get('statement', ''),
+                                    '; '.join(c.why() for c in found)))
+    result.proposed = keep
+
+
+def kinship_lines(result: GateResult) -> list[str]:
+    """#794: the NOTE line for the facts held for a kinship the ledger
+    gives otherwise (`_hold_kinship`), as `report_lines` and
+    `applied_lines` word it."""
+    if not result.kin_disputed:
+        return []
+    return [f'NOTE (recorded as disputed, not in force: states a kinship the ledger gives '
+            f'otherwise. Fix the prose, or the fact it disagrees with, then `storyforge check '
+            f'{result.scene_id}`): '
+            + '; '.join(f'"{_one_line(st)}" ({_one_line(why)})'
+                        for st, why in result.kin_disputed)]
+
+
 _UNITS = {w: n for n, w in enumerate(
     'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen '
     'fifteen sixteen seventeen eighteen nineteen'.split())}
@@ -2859,6 +2920,7 @@ def _write_commit(project_dir, result, holding, rows, old_rows, order, ended_bef
     # which keeps them and reports them (#632)
     _keep_steady(project_dir, result, old_rows, prose)
     _hold_back(result, holding, prose=prose if holding else '', rows=rows)
+    _hold_kinship(result, rows, names)
     _apply_ends(project_dir, result, rows, old_rows, prose, loaded, held=held)
     # #735: a disputed fact keeps its id across commits, and an earlier
     # one's id goes to the same fact read again, disputed or not
@@ -6167,12 +6229,14 @@ def _from_reading(f: Finding) -> str:
 
 def applied_lines(result: GateResult) -> list[str]:
     """The NOTE lines for the links extraction applied in its own way
-    (`ENDS_MOVED`, `ID_PREFIX`, `UNOFFERED`, `ENDS_HERE`), as `report_lines`
+    (`ENDS_MOVED`, `ID_PREFIX`, `UNOFFERED`, `ENDS_HERE`), and for the facts
+    held for a kinship the ledger gives otherwise (#794), as `report_lines`
     words them."""
-    return [f'NOTE ({_REPORTED_LABEL[kind]}): '
-            + '; '.join(_one_line(i) for i in result.problems.get(kind, []))
-            for kind in (ENDS_MOVED, ID_PREFIX, UNOFFERED, ENDS_HERE) + _CLAIM_KINDS
-            if result.problems.get(kind)] + claim_lines(result) + _held_slips_line(result)
+    return ([f'NOTE ({_REPORTED_LABEL[kind]}): '
+             + '; '.join(_one_line(i) for i in result.problems.get(kind, []))
+             for kind in (ENDS_MOVED, ID_PREFIX, UNOFFERED, ENDS_HERE) + _CLAIM_KINDS
+             if result.problems.get(kind)] + claim_lines(result) + _held_slips_line(result)
+            + kinship_lines(result))
 
 
 def claim_lines(result: GateResult) -> list[str]:
@@ -6337,6 +6401,7 @@ def report_lines(result: GateResult) -> list[str]:
                      f'accepted, `storyforge check --accept {result.scene_id}`, or a '
                      f're-check clears it: states what stopped the commit): '
                      + '; '.join(_one_line(st) for st, _ in result.disputed))
+    lines += kinship_lines(result)
     if result.kept_stating:
         lines.append('NOTE (kept as it was, from unchanged prose, though it states '
                      + ('what stopped the commit' if result.provisional else
