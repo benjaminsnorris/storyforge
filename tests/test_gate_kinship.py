@@ -60,7 +60,9 @@ class TestGovernor014:
         assert len(note) == 1 and note[0].startswith('NOTE (recorded as disputed')
         assert DAUGHTER in note[0]
         assert "lenna-wife: \"Lenna is Haddon's wife.\"" in note[0]
-        assert "lenna haddon breck's daughter" in note[0]
+        # #794's review CR-4: the statement's own words and names
+        assert ('"Haddon has a daughter named Lenna" makes Lenna Haddon\'s daughter'
+                in note[0])
         assert note == [line for line in gate.applied_lines(result) if 'kinship' in line]
         assert gate.blocking_lines(gate.report_lines(result)) == []
 
@@ -141,8 +143,51 @@ class TestReadingKinship:
         for statement in ["Haddon's step-daughter Lenna", "Lenna is Haddon's mother-in-law",
                           "Lenna is Haddon's half-sister", 'Haddon has two daughters',
                           'His daughter Lenna sleeps above', "Ajax's brother is Lenna",
-                          "Lenna is Lenna's sister", "Haddon's father died in the coupling"]:
+                          "Lenna is Lenna's sister", "Haddon's father died in the coupling",
+                          # #794's review CR-1: possessive chains and "of"
+                          "Haddon's wife is Lenna's mother", "Lenna is Haddon's son's tutor",
+                          "Lenna is the wife of Haddon's brother",
+                          "The mother of Lenna is Haddon's wife",
+                          "Mira told Lenna Haddon's daughter was alive",
+                          "Haddon has a daughter named Lenna's cousin",
+                          "Mira's Lenna is Haddon's wife"]:
             assert READER.kinships(statement) == [], statement
+
+    def test_a_chain_still_reads_the_kinship_it_does_state(self):
+        """#794's review CR-1: a possessive chain after the kinship leaves
+        the kinship itself read."""
+        assert [k[:3] for k in READER.kinships("Mira, Lenna's daughter, is Haddon's ward")] == [
+            ('mira', 'lenna', 'daughter')]
+
+    def test_why_quotes_the_statement_and_its_names(self):
+        """#794's review CR-4: the statement's words and names, as written."""
+        established = [{'id': 'w', 'type': 'relationship', 'status': 'binding',
+                        'statement': "Lenna is Haddon's wife."}]
+        found = kinship.conflicts({'type': 'relationship',
+                                   'statement': 'HADDON BRECK has a daughter named Lenna.'},
+                                  established, READER)
+        assert found[0].why() == ('"HADDON BRECK has a daughter named Lenna" makes Lenna '
+                                  'HADDON BRECK\'s daughter; w: "Lenna is Haddon\'s wife." gives '
+                                  'them another relation')
+
+    def test_a_ledger_that_disagrees_with_itself_is_split(self):
+        """#794's review SF-3: a ledger already holding governor-014's error
+        beside the wife agrees with neither: the new fact is held, and the
+        split names both."""
+        established = [{'id': 'w', 'type': 'relationship', 'status': 'binding',
+                        'statement': "Lenna is Haddon's wife."},
+                       {'id': 'd', 'type': 'relationship', 'status': 'binding',
+                        'statement': DAUGHTER}]
+        found = kinship.conflicts({'type': 'relationship', 'statement': "Lenna is Haddon's wife"},
+                                  established, READER)
+        assert [r['id'] for r in found[0].against] == ['d']
+        assert [(a['id'], b['id']) for a, b in found[0].split] == [('w', 'd')]
+
+    def test_a_cousin_who_is_a_wife(self):
+        established = [{'id': 'w', 'type': 'relationship', 'status': 'binding',
+                        'statement': "Lenna is Haddon's wife."}]
+        assert kinship.conflicts({'type': 'trait', 'statement': "Lenna is Haddon's cousin."},
+                                 established, READER) == []
 
     def test_relations(self):
         wife = READER.kinships("Lenna is Haddon's wife.")[0]
