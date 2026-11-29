@@ -42,7 +42,9 @@ For one scene's prose, `gate_scene` runs:
    both say yes and the quote verifies. With `tandem` (#738, the default)
    both check a scene's first run, and the question layer alone the
    re-checks after a fix, the open checker's first-run findings standing
-   where the fix left their words alone and asked again where it didn't.
+   where the fix left their words alone and asked again where it didn't;
+   a re-check whose question layer asks nothing about facts or disputes
+   gets one fresh open reading instead (#793).
 4. **Commit** only when nothing halted, extraction left nothing unresolved
    (`UNRESOLVED`: a quote not in the scene, a `supersedes` or `ends` that
    names nothing it can apply to), and the check found nothing, verified or
@@ -151,8 +153,12 @@ GATE_CHECK_METHOD = 'tandem'
 #: open checker's findings on the prose before stand where the fix left
 #: their words alone (`UNTOUCHED`) and are asked again in the fixed prose
 #: where it didn't (`questions.ask_resolved`: `STILL_THERE`, or resolved and
-#: noted; `_carry_open`). How the two rule on one dispute or ending:
-#: `_join_rulings`
+#: noted; `_carry_open`). But a re-check of prose the fix changed whose
+#: question layer asks nothing about facts or disputes (no ledger fact
+#: holds for the scene, say) would read the fix's words against nothing:
+#: it makes one fresh open reading instead, and its findings stand or
+#: clear as on a first run (#793, `FRESH_OPEN`). How the two rule on one
+#: dispute or ending: `_join_rulings`
 OPEN, QUESTIONS, BOTH = 'open', 'questions', 'open, questions'
 UNTOUCHED, STILL_THERE = 'untouched', 'still there'
 #: The flag that forces each method for a `check` or `write` run
@@ -2392,6 +2398,10 @@ def _gate_scene(project_dir: str, scene_id: str, *, command: str, prose: str | N
     a re-extraction): no open reading is made, and its open findings are
     carried (`_carry_open`). Ignored by the other methods, and by a run
     with no open reading behind it (`open_findings` None), which reads.
+    A run of prose other than `open_from`'s whose question layer asks
+    nothing about facts or disputes reads too (#793, `FRESH_OPEN`): its
+    questions are asked first, and with none the open checker reads it
+    afresh rather than carrying.
 
     `hold_slips` marks a reading again of prose an earlier run of this
     process stopped on the extractor's quote slips (#598's re-extraction):
@@ -2564,6 +2574,16 @@ def _gate_scene(project_dir: str, scene_id: str, *, command: str, prose: str | N
                                  result.proposed, rows)
     disputes = _disputes(result, rows)
     endings = _endings(result, rows)
+    # #793: a re-check of prose a fix changed asks its questions first; if
+    # it asks none about facts or disputes, nothing would read the fixed
+    # words against the book, so the open checker reads it afresh
+    asked, unread = None, 0
+    if carry_open and open_from.open_prose != prose:
+        asked = _question_answer(project_dir, scene_id, prose, rows, state.records, disputes,
+                                 log_dir, endings=endings)
+        if not asked.asked:
+            carry_open, read_open = False, True
+            unread = len(open_from.open_findings or [])
     if not read_open:
         # filled after the typed state is read (`_ask_questions`)
         result.check = CheckResult(scene_id)
@@ -2589,9 +2609,15 @@ def _gate_scene(project_dir: str, scene_id: str, *, command: str, prose: str | N
             result.open_findings = result.check.findings + result.check.unverified
             result.open_prose = prose
             result.open_rulings = OpenRulings.of(result.check, disputes, endings)
-            result.check_notes.append(
-                f'first run: the open checker ({GATE_READINGS} reading(s)) and the questions '
-                f'both read it')
+            if asked is None:
+                result.check_notes.append(
+                    f'first run: the open checker ({GATE_READINGS} reading(s)) and the '
+                    f'questions both read it')
+            else:
+                result.check_notes.append(
+                    f're-check: {FRESH_OPEN} ({GATE_READINGS} reading(s)) read the fixed prose; '
+                    f'its {unread} finding(s) on the prose before were not carried (its '
+                    f'findings now stand or clear as on a first run)')
     if skip:
         # #631: a re-check runs because an earlier scene changed; the
         # blocking check takes the scene alone, so on the gated prose it can
@@ -2618,7 +2644,8 @@ def _gate_scene(project_dir: str, scene_id: str, *, command: str, prose: str | N
         if ask:
             _ask_questions(project_dir, scene_id, prose, rows, records, disputes, log_dir,
                            result, endings=endings,
-                           tandem=(READ if read_open else CARRIED) if tandem else '')
+                           tandem=(READ if read_open else CARRIED) if tandem else '',
+                           got=asked)
     if result.check_notes:
         from storyforge.common import log
         log(f'  {scene_id}: tandem: ' + '; '.join(result.check_notes))
@@ -5628,10 +5655,31 @@ def _join_rulings(result: 'GateResult', got, disputes: list[Dispute],
     result.check_notes += notes
 
 
+#: #793: what a fix's re-check that would ask the question layer nothing
+#: about facts or disputes does in place of carrying the open checker's
+#: findings, said in its `check_notes`
+FRESH_OPEN = ('a fresh open reading: the questions asked nothing about facts or disputes in '
+              'the fixed prose, so the open checker')
+
+
+def _question_answer(project_dir: str, scene_id: str, prose: str, rows: list[dict[str, str]],
+                     records: list, disputes: list[Dispute], log_dir: str,
+                     endings: list[Dispute] = ()):
+    """The question layer's answer on `prose` (`questions.check_questions`,
+    logged as `gate-questions-{scene_id}.json`); a failure is a `GateError`."""
+    from storyforge.questions import QuestionError, check_questions
+    try:
+        return check_questions(project_dir, scene_id, prose=prose, rows=rows, records=records,
+                               disputes=disputes, endings=endings,
+                               log_file=os.path.join(log_dir, f'gate-questions-{scene_id}.json'))
+    except QuestionError as e:
+        raise GateError(str(e)) from e
+
+
 def _ask_questions(project_dir: str, scene_id: str, prose: str, rows: list[dict[str, str]],
                    records: list, disputes: list[Dispute], log_dir: str,
                    result: 'GateResult', endings: list[Dispute] = (),
-                   tandem: str = '') -> None:
+                   tandem: str = '', got=None) -> None:
     """The question layer in place of the open checker (#649): its
     contradictions join the check's (one on the same words with the same
     code as one the blocking check or the continuity checks already made is
@@ -5647,16 +5695,15 @@ def _ask_questions(project_dir: str, scene_id: str, prose: str, rows: list[dict[
     prose; `CARRIED`, beside the findings carried from it) it is joined to
     the open checker's instead (`_join_tandem`), and the notes say what a
     re-check doesn't read (`TANDEM_RECHECK_GAP`) in place of
-    `QUESTION_LAYER_GAPS`, which a first run's open reading covers."""
+    `QUESTION_LAYER_GAPS`, which a first run's open reading covers.
+
+    `got` (#793) is the question layer's answer, already asked on this
+    prose (`_question_answer`), which is not asked again."""
     from storyforge.common import log
     from storyforge.continuity import is_advisory, overlaps
-    from storyforge.questions import QuestionError, check_questions
-    try:
-        got = check_questions(project_dir, scene_id, prose=prose, rows=rows, records=records,
-                              disputes=disputes, endings=endings,
-                              log_file=os.path.join(log_dir, f'gate-questions-{scene_id}.json'))
-    except QuestionError as e:
-        raise GateError(str(e)) from e
+    if got is None:
+        got = _question_answer(project_dir, scene_id, prose, rows, records, disputes, log_dir,
+                               endings=endings)
     if tandem:
         _join_tandem(result, got, disputes, list(endings), open_read=tandem == READ)
         result.question_notes = list(got.notes) + ([] if tandem == READ

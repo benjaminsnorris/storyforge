@@ -815,3 +815,95 @@ class TestReviewCommands:
             run = gate.recheck_pending(project_dir, log_dir=str(tmp_path))
         assert run.over_budget
         assert '`storyforge check --pending --open`' in capsys.readouterr().out
+
+
+# ============================================================================
+# #793: a re-check that would ask the questions nothing reads afresh
+# ============================================================================
+
+@pytest.fixture
+def unasked(project_dir, monkeypatch):
+    """A tandem book with no ledger fact for the scene, so the question
+    layer asks nothing about facts or disputes."""
+    monkeypatch.setattr(gate, 'GATE_CHECK_METHOD', 'tandem')
+    monkeypatch.setattr(gate, 'GATE_CONTINUITY', True)
+    _brief(project_dir)
+    with open(os.path.join(project_dir, 'scenes', f'{SCENE}.md'), 'w') as f:
+        f.write(PROSE)
+    return project_dir
+
+
+class _Readings(_Book):
+    """`_Book` whose open checker finds `per_run[i]` on its i-th gate run
+    (each run makes `GATE_READINGS` readings), the last one after."""
+
+    def __init__(self, *per_run):
+        super().__init__()
+        self.per_run = list(per_run)
+
+    def __call__(self, path, body, **k):
+        if 'tools' in body:
+            run = self.calls.count('open') // gate.GATE_READINGS
+            self.open_findings = self.per_run[min(run, len(self.per_run) - 1)]
+        return super().__call__(path, body, **k)
+
+
+REWORDED = 'the lamp burned behind the shutters'
+
+
+@pytest.mark.continuity
+class TestFreshOpenReading:
+    def _run(self, project_dir, tmp_path, book, *fixed):
+        with patch('storyforge.api._api_request', side_effect=book):
+            return gate.gate_and_fix(project_dir, SCENE, command='draft', prose=PROSE,
+                                     log_dir=str(tmp_path / 'logs'), extract_model='m',
+                                     check_model='m', fixer=_fixer(*fixed))
+
+    def test_the_fix_took_out_the_words_and_the_fresh_reading_clears_it(self, unasked,
+                                                                       tmp_path):
+        # E8 shared-dark-037 run 3: the fix reworded the open checker's
+        # words; the re-check asked nothing and passed the line unread
+        book = _Readings([_lamp()], [])
+        fixed = PROSE.replace(LAMP, REWORDED)
+        out = self._run(unasked, tmp_path, book, fixed)
+        assert 'questions' not in book.calls   # nothing to ask about
+        assert book.calls.count('open') == 2 * gate.GATE_READINGS
+        assert 'resolved' not in book.calls
+        assert out.result.passed and out.prose == fixed
+        notes = '; '.join(out.result.check_notes)
+        assert gate.FRESH_OPEN in notes and 'not carried' in notes
+        assert gate.TOOK_OUT not in notes
+        assert gate.TANDEM_RECHECK_GAP not in out.result.question_notes
+        assert out.result.open_findings == [] and out.result.open_prose == fixed
+
+    def test_its_findings_stand_as_on_a_first_run(self, unasked, tmp_path):
+        book = _Readings([_lamp()], [_lamp(REWORDED)])
+        fixed = PROSE.replace(LAMP, REWORDED)
+        out = self._run(unasked, tmp_path, book, fixed, fixed)
+        assert not out.result.passed
+        [lamp] = out.result.findings
+        assert (lamp.scene_quote, lamp.checker, lamp.carried) == (REWORDED, gate.OPEN, '')
+        report = '\n'.join(gate.report_lines(out.result))
+        assert gate.FRESH_OPEN in report and 'from the first run' not in report
+
+    def test_a_recheck_that_asks_questions_makes_no_open_reading(self, tandem, tmp_path):
+        # the fact the questions ask about holds for the scene: no extra call
+        book = _Readings([_lamp()], [])
+        fixed = PROSE.replace('mocked', 'thanked').replace(LAMP, REWORDED)
+        out = self._run(tandem, tmp_path, book, fixed)
+        assert book.calls.count('open') == gate.GATE_READINGS
+        assert book.calls.count('questions') == 4   # each run's, asked twice, once a run
+        notes = '; '.join(out.result.check_notes)
+        assert gate.FRESH_OPEN not in notes and f'1 dropped: {gate.TOOK_OUT}' in notes
+
+    def test_a_rerun_of_the_same_prose_still_carries(self, unasked, tmp_path, monkeypatch):
+        # a re-extraction of the prose the open checker read: nothing unread
+        book = _Readings([_lamp()], [])
+        slips = iter([['m1: "x" is not in the scene']])
+        monkeypatch.setattr(gate, '_slips_beside_findings', lambda r: next(slips, []))
+        with patch('storyforge.api._api_request', side_effect=book):
+            out = gate.gate_and_fix(unasked, SCENE, command='draft', prose=PROSE,
+                                    log_dir=str(tmp_path / 'logs'), extract_model='m',
+                                    check_model='m', fixer=_fixer(PROSE))
+        assert out.reextraction is not None
+        assert book.calls.count('open') == gate.GATE_READINGS
