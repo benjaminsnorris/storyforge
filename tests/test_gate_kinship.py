@@ -307,6 +307,28 @@ class TestItStaysListed:
         gate.mark_pending(project_dir, SCENE, 'advisor', 'did not pass')
         assert SCENE in gate.snapshot(project_dir).left_out
 
+    def test_status_counts_it_apart_and_never_routes_to_the_check(self, project_dir, tmp_path):
+        """#794's review RR-3: forge would pay to re-gate unchanged prose."""
+        from storyforge import status
+        before = status.build_status(project_dir)
+        _registry(project_dir)
+        _gate(project_dir, tmp_path, [_relationship()])
+        after = status.build_status(project_dir)
+        assert after['next']['stage'] == before['next']['stage'] != 'check'
+        assert after['then'] == before['then']   # no check queued after drafting either
+        details = [b['detail'] for b in after['blockers'] if b['source'] == 'gate']
+        assert any(d.startswith('1 scene(s) passed with facts held as disputed') for d in details)
+        assert any(d.startswith(f'{SCENE} ({gate.KIN_HELD}): fix the prose or the fact(s)')
+                   for d in details)
+
+    def test_validate_counts_it_apart(self, project_dir, tmp_path, capsys):
+        from storyforge import cmd_validate  # noqa: F401 (the warning's wording)
+        from storyforge.status import gate_waiting, split_kin_held
+        _registry(project_dir)
+        _gate(project_dir, tmp_path, [_relationship()])
+        waiting, kin = split_kin_held(gate_waiting(project_dir))
+        assert waiting == [] and [r['scene_id'] for r in kin] == [SCENE]
+
     def test_it_never_holds_back_a_later_scene(self, project_dir, tmp_path):
         """#794's review RR-1: the scene passed; the listing is a reminder.
         Neither write (with or without --keep-going) nor revise's narrow
