@@ -813,13 +813,15 @@ class GateBlockers:
 
     def _earlier(self, scene_id: str, exempt: bool = True) -> list[str]:
         """The pending scenes before `scene_id`, in reading order (with
-        `exempt`, not those `keep_going` lets through)."""
+        `exempt`, not those `keep_going` lets through: a provisional scene,
+        or one with facts held for a kinship, #794's review SF-1)."""
         from storyforge import gate
         at = self.order.get(scene_id, 0)
         return sorted(
             (s for s, row in self.waiting.items()
              if s in self.order and s != scene_id and self.order[s] < at
-             and not (exempt and self.keep_going and row['command'] == gate.PROVISIONAL)),
+             and not (exempt and self.keep_going
+                      and row['command'] in (gate.PROVISIONAL, gate.KIN_HELD))),
             key=self.order.get)
 
     def of(self, scene_id: str) -> list[Blocker]:

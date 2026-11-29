@@ -118,6 +118,212 @@ class TestNotDisputed:
         assert result.kin_disputed == []
 
 
+OTHER = 'She tapped the empty space on the map'
+WIFE = "Lenna is Haddon's wife."
+
+
+def _contradiction():
+    return {'kind': 'contradiction', 'code': 'TIM', 'scene_quote': HERE,
+            'established_scene': 'act1-sc01', 'fact_id': '', 'explanation': 'why',
+            'established_quote': 'Dorren Hayle pressed the brass calipers against the vellum'}
+
+
+class TestHeldForAFindingToo:
+    """#794's review CR-2: a fact `_hold_back` recorded as disputed for a
+    finding was never compared, so `check --accept` of the finding brought a
+    kinship the ledger gives otherwise into force."""
+
+    def test_accept_promotes_the_finding_only_fact_not_the_kin_one(self, project_dir, tmp_path):
+        _registry(project_dir)
+        result = _gate(project_dir, tmp_path,
+                       [_commitment(), _relationship(), _commitment(
+                           statement='The world has an edge', quote=OTHER)],
+                       findings=[_contradiction()])
+        assert not result.passed and gate.can_commit_provisionally(result) == ''
+        gate.commit_provisional(project_dir, result, 'provisional: 1 problem')
+        rows = {r['statement']: r for r in _mine(project_dir)}
+        keys, _ = gate.held_parts(rows[DAUGHTER]['reviewed'])
+        assert gate.KIN_KEY + 'lenna-wife' in keys and len(keys) == 2   # finding + kin
+        assert gate.is_kin_held(rows[DAUGHTER])
+        assert not gate.is_kin_held(rows["Tarren's Hollow had 412 people"])
+        # the provisional listing names the kinship too
+        assert 'stating a kinship the ledger gives otherwise' in \
+            gate.pending(project_dir)[SCENE]['reason']
+        promoted = []
+        gate.accept_blocked(project_dir, SCENE, promoted=promoted)
+        rows = {r['statement']: r for r in _mine(project_dir)}
+        assert rows["Tarren's Hollow had 412 people"]['status'] == 'binding'
+        assert rows[DAUGHTER]['status'] == 'pending' and gate.is_kin_held(rows[DAUGHTER])
+        assert promoted == [rows["Tarren's Hollow had 412 people"]['id']]
+        assert gate.held_facts(project_dir, kin=True) == {SCENE: [DAUGHTER]}
+        assert gate.held_facts(project_dir, kin=False) == {}
+
+
+class TestTwoFactsOfTheScene:
+    def test_two_facts_that_disagree_are_both_held(self, project_dir, tmp_path):
+        """#794's review SF-4: the scene's own facts are compared too."""
+        _registry(project_dir, statement='Haddon works the east galleries.')
+        wife = _relationship(WIFE)
+        result = _gate(project_dir, tmp_path, [_relationship(), wife])
+        rows = {r['statement']: r for r in _mine(project_dir)}
+        assert rows[DAUGHTER]['status'] == rows[WIFE]['status'] == 'pending'
+        assert ledger.kin_held_ids(rows[DAUGHTER]) == [rows[WIFE]['id']]
+        assert ledger.kin_held_ids(rows[WIFE]) == [rows[DAUGHTER]['id']]
+        assert sorted(st for st, _ in result.kin_disputed) == sorted([DAUGHTER, WIFE])
+
+    def test_two_facts_that_agree_commit(self, project_dir, tmp_path):
+        _registry(project_dir, statement='Haddon works the east galleries.')
+        result = _gate(project_dir, tmp_path,
+                       [_relationship(WIFE), _relationship("Haddon is Lenna's husband.")])
+        assert result.kin_disputed == [] and {r['status'] for r in _mine(project_dir)} == {
+            'binding'}
+
+
+class TestKinshipNotes:
+    def test_a_ledger_that_disagrees_with_itself_is_said(self, project_dir, tmp_path):
+        """#794's review SF-3: a ledger already holding governor-014's error."""
+        _registry(project_dir)
+        rows = ledger.load(project_dir)
+        rows.append(dict(next(r for r in rows if r['id'] == 'lenna-wife'), id='lenna-daughter',
+                         statement=DAUGHTER))
+        ledger.save(project_dir, rows, command='test')
+        result = _gate(project_dir, tmp_path, [_relationship(WIFE)])
+        assert [st for st, _ in result.kin_disputed] == [WIFE]
+        note = [line for line in gate.report_lines(result) if line.startswith('NOTE (kinship)')]
+        assert len(note) == 1 and "can't both hold: lenna-wife" in note[0]
+        assert 'lenna-daughter' in note[0]
+
+    def test_no_people_in_the_registries_is_said(self, project_dir, tmp_path):
+        """#794's review SF-5: silence would read as compared and clean."""
+        os.remove(os.path.join(project_dir, 'reference', 'characters.csv'))
+        os.remove(os.path.join(project_dir, 'reference', 'locations.csv'))
+        result = _gate(project_dir, tmp_path, [_relationship()])
+        assert result.committed and result.kin_disputed == []
+        assert any(line.startswith('NOTE (kinship)') and 'name no one' in line
+                   for line in gate.report_lines(result))
+
+    def test_a_shared_name_is_said(self, project_dir, tmp_path):
+        _registry(project_dir)
+        with open(os.path.join(project_dir, 'reference', 'characters.csv'), 'a',
+                  encoding='utf-8') as f:
+            f.write('lenna-two|Lenna Vey|Lenna|minor|\n')
+        result = _gate(project_dir, tmp_path, [_relationship()])
+        assert result.kin_disputed == []
+        assert any(line.startswith('NOTE (kinship)') and 'several people share' in line
+                   and 'Haddon has a daughter named Lenna' in line
+                   for line in gate.report_lines(result))
+
+    def test_no_note_when_nothing_states_a_kinship(self, project_dir, tmp_path):
+        _registry(project_dir)
+        result = _gate(project_dir, tmp_path, [_commitment()])
+        assert not any('kinship' in line for line in gate.report_lines(result))
+
+
+class TestRegate:
+    TEMPLE_PARA = 'Roads, wells, the little'
+
+    def test_a_kept_fact_is_held_and_not_reported_kept(self, project_dir, tmp_path):
+        """T-1, #794's review TD-3: a book gated before the check: its fact
+        from an unchanged paragraph is kept as it was (`steady`) until the
+        kinship check holds it; then it is neither steady nor kept."""
+        import subprocess
+        subprocess.run(['git', 'init', '-q', project_dir], check=True)
+        _registry(project_dir, statement='Haddon works the east galleries.')
+        _gate(project_dir, tmp_path, [_relationship()])
+        before = next(r for r in _mine(project_dir) if r['statement'] == DAUGHTER)
+        assert before['status'] == 'binding'
+        rows = ledger.load(project_dir)
+        next(r for r in rows if r['id'] == 'lenna-wife')['statement'] = WIFE
+        ledger.save(project_dir, rows, command='test')
+        path = os.path.join(project_dir, 'scenes', f'{SCENE}.md')
+        text = open(path, encoding='utf-8').read()
+        with open(path, 'w', encoding='utf-8') as f:
+            f.write(text.replace(self.TEMPLE_PARA, 'Roads and wells, the little'))
+        result = _gate(project_dir, tmp_path, [_relationship()], command='redraft')
+        assert result.committed and result.steady == [] and result.kept_stating == []
+        assert [st for st, _ in result.kin_disputed] == [DAUGHTER]
+        after = next(r for r in _mine(project_dir) if r['statement'] == DAUGHTER)
+        assert (after['id'], after['status']) == (before['id'], 'pending')
+        assert before['id'] in result.changed   # out of force: a change
+        assert not any(line.startswith('NOTE (kept as it was')
+                       for line in gate.report_lines(result))
+
+    def test_an_unchanged_conflict_stays_held_with_its_id(self, project_dir, tmp_path):
+        """T-2: a re-gate with the conflict as it was."""
+        _registry(project_dir)
+        _gate(project_dir, tmp_path, [_relationship()])
+        first = next(r for r in _mine(project_dir) if r['statement'] == DAUGHTER)
+        result = _gate(project_dir, tmp_path, [_relationship()])
+        again = [r for r in _mine(project_dir) if r['statement'] == DAUGHTER]
+        assert [(r['id'], r['status'], r['reviewed']) for r in again] == [
+            (first['id'], 'pending', first['reviewed'])]
+        assert [st for st, _ in result.kin_disputed] == [DAUGHTER]
+
+    def test_one_statement_two_kinships_name_the_fact_once(self, project_dir, tmp_path):
+        """T-4: the stamp names each fact once."""
+        _registry(project_dir)
+        both = "Haddon has a daughter named Lenna, and Lenna is Haddon's sister."
+        _gate(project_dir, tmp_path, [_relationship(both)])
+        row = next(r for r in _mine(project_dir) if r['statement'] == both)
+        assert row['reviewed'] == gate.held_stamp([gate.KIN_KEY + 'lenna-wife'])
+
+
+class TestItStaysListed:
+    """#794's review SF-1/TD-2: a passing commit left no lasting trace of a
+    kinship-held fact."""
+
+    def test_a_pass_lists_the_scene_kin_held(self, project_dir, tmp_path):
+        _registry(project_dir)
+        result = _gate(project_dir, tmp_path, [_relationship()])
+        assert result.passed and result.committed
+        row = gate.pending(project_dir)[SCENE]
+        assert row['command'] == gate.KIN_HELD
+        assert 'lenna-wife' in row['reason'] and f'storyforge check {SCENE}' in row['reason']
+
+    def test_fixing_the_fact_and_checking_again_takes_it_off(self, project_dir, tmp_path):
+        _registry(project_dir)
+        _gate(project_dir, tmp_path, [_relationship()])
+        rows = ledger.load(project_dir)
+        next(r for r in rows if r['id'] == 'lenna-wife')['statement'] = DAUGHTER
+        ledger.save(project_dir, rows, command='test')
+        _gate(project_dir, tmp_path, [_relationship()])
+        assert SCENE not in gate.pending(project_dir)
+
+    def test_a_change_to_the_fact_lists_the_held_scene(self, project_dir, tmp_path):
+        _registry(project_dir)
+        _gate(project_dir, tmp_path, [_relationship()])
+        names, _ = ledger.subject_names(project_dir)
+        found = ledger.dependents(ledger.load(project_dir), ['lenna-wife'],
+                                  ledger.scene_order(project_dir), names=names, narrow=True)
+        assert SCENE in found.scenes and 'held as disputed' in found.why[SCENE]
+
+    def test_keep_going_drafts_past_it(self, project_dir, tmp_path):
+        from storyforge import cmd_write
+        _registry(project_dir)
+        _gate(project_dir, tmp_path, [_relationship()])
+        later = 'act2-sc01'
+        assert [b.scene_id for b in cmd_write._gate_blockers(project_dir, later)] == [SCENE]
+        assert cmd_write._gate_blockers(project_dir, later, keep_going=True) == []
+
+
+class TestMessages:
+    def test_audit_mark_names_the_kinship_remedy(self, project_dir, tmp_path):
+        """#794's review CR-3: not "accept the finding"."""
+        from storyforge import audit
+        _registry(project_dir)
+        _gate(project_dir, tmp_path, [_relationship()])
+        rows = ledger.load(project_dir)
+        held = next(r for r in rows if r['statement'] == DAUGHTER)
+        try:
+            audit.mark(rows, [held['id']], 'seen')
+        except ValueError as e:
+            said = str(e)
+        else:
+            raise AssertionError('marked a kinship-held fact')
+        assert 'kinship' in said and 'lenna-wife' in said and f'storyforge check {SCENE}' in said
+        assert '--accept' not in said
+
+
 def _reader(**names):
     return kinship.Reader(ledger.name_index({ledger._norm(k): {ledger._norm(n) for n in v}
                                              for k, v in names.items()}))
