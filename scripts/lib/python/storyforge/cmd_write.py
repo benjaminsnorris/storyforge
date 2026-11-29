@@ -16,13 +16,13 @@ re-checks the later scenes depending on what it changed (Phase 4,
 (`tandem`, #738): the open checker and the question layer on each scene's
 first run, the question layer alone on the re-checks after a fix, the open
 checker's findings standing where the fix left their words alone and asked
-again where it didn't (a re-check whose question layer asks nothing about
-facts or disputes gets one fresh open reading instead, #793). With `--questions` (#649) or `--open` every gate run
-the command makes (first runs, re-gates after a fix, re-checks) uses that
-checker alone (`gate.forced_check_method`, for the run only, as `check`
-sets it); the forecast prices the method (`gate.write_gate_cost_per_scene()`),
-and the messages pointing to `check --pending` carry its flag. Coaching levels coach and
-strict write briefs or constraints, not prose, and are not gated; only they
+again where it didn't (a re-check that would read the fix's words against
+nothing gets one fresh open reading beside them, #793). With `--questions`
+(#649) or `--open` every gate run the command makes (first runs, re-gates
+after a fix, re-checks) uses that checker alone (`gate.forced_check_method`,
+for the run only, as `check` sets it); the forecast prices the method
+(`gate.write_gate_cost_per_scene()`), and the messages pointing to
+`check --pending` carry its flag. Coaching levels coach and strict write briefs or constraints, not prose, and are not gated; only they
 take `--batch` (every scene at once through the Batch API). Prose is never
 drafted in parallel: on E4, drafting every scene at once (no earlier prose,
 no gate) gave CP10k 13.7 against 1.8 and 5.3 sequential and gated (rethink

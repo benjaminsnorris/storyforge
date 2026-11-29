@@ -43,8 +43,9 @@ For one scene's prose, `gate_scene` runs:
    both check a scene's first run, and the question layer alone the
    re-checks after a fix, the open checker's first-run findings standing
    where the fix left their words alone and asked again where it didn't;
-   a re-check whose question layer asks nothing about facts or disputes
-   gets one fresh open reading instead (#793).
+   a re-check that would read the fix's words against nothing (no ledger
+   fact, dispute or ending asked, or a finding's words taken out whose
+   fact no question asked) also gets one fresh open reading (#793).
 4. **Commit** only when nothing halted, extraction left nothing unresolved
    (`UNRESOLVED`: a quote not in the scene, a `supersedes` or `ends` that
    names nothing it can apply to), and the check found nothing, verified or
@@ -153,12 +154,14 @@ GATE_CHECK_METHOD = 'tandem'
 #: open checker's findings on the prose before stand where the fix left
 #: their words alone (`UNTOUCHED`) and are asked again in the fixed prose
 #: where it didn't (`questions.ask_resolved`: `STILL_THERE`, or resolved and
-#: noted; `_carry_open`). But a re-check of prose the fix changed whose
-#: question layer asks nothing about facts or disputes (no ledger fact
-#: holds for the scene, say) would read the fix's words against nothing:
-#: it makes one fresh open reading instead, and its findings stand or
-#: clear as on a first run (#793, `FRESH_OPEN`). How the two rule on one
-#: dispute or ending: `_join_rulings`
+#: noted; `_carry_open`). But a re-check of prose the fix changed that
+#: would read the fix's words against nothing (`_fresh_reason`: its
+#: questions ask about no ledger fact, dispute or ending, or the fix took
+#: out the words of an open finding whose fact no question asked) also
+#: makes one fresh open reading, beside the findings it carries: those
+#: whose words the fix took out are left to it, and it rules on the
+#: disputes and endings (#793, `FRESH_OPEN`, `_carry_beside_fresh`). How
+#: the two rule on one dispute or ending: `_join_rulings`
 OPEN, QUESTIONS, BOTH = 'open', 'questions', 'open, questions'
 UNTOUCHED, STILL_THERE = 'untouched', 'still there'
 #: The flag that forces each method for a `check` or `write` run
@@ -2399,9 +2402,11 @@ def _gate_scene(project_dir: str, scene_id: str, *, command: str, prose: str | N
     carried (`_carry_open`). Ignored by the other methods, and by a run
     with no open reading behind it (`open_findings` None), which reads.
     A run of prose other than `open_from`'s whose question layer asks
-    nothing about facts or disputes reads too (#793, `FRESH_OPEN`): its
-    questions are asked first, and with none the open checker reads it
-    afresh rather than carrying.
+    nothing about ledger facts, disputes or endings, or whose fix took out
+    the words of an open finding whose fact no question asked, reads too
+    (#793, `_fresh_reason`): its questions are asked first, and the open
+    checker's fresh reading joins the findings carried
+    (`_carry_beside_fresh`).
 
     `hold_slips` marks a reading again of prose an earlier run of this
     process stopped on the extractor's quote slips (#598's re-extraction):
