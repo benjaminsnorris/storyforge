@@ -1645,7 +1645,8 @@ def snapshot(project_dir: str) -> Snapshot:
 
     A scene listed in working/gate-pending.csv is left out (#480's review):
     its prose didn't pass the gate or wasn't checked, so a retry that keeps
-    its error must not pass it as inherited. With the list unreadable every
+    its error must not pass it as inherited. One listed `KIN_HELD` passed
+    and is kept (#794's review RR-2). With the list unreadable every
     scene is left out. A scene that isn't UTF-8 is left out too."""
     snap = Snapshot()
     try:
@@ -1661,7 +1662,8 @@ def snapshot(project_dir: str) -> Snapshot:
         if waiting is None:
             snap.left_out[sid] = f'the pending list is unreadable: {unreadable}'
             continue
-        if sid in waiting:
+        # #794's review RR-2: a kin-held scene passed; its prose is the book's
+        if sid in waiting and waiting[sid]['command'] != KIN_HELD:
             snap.left_out[sid] = f'waiting on the gate ({waiting[sid]["command"]})'
             continue
         try:

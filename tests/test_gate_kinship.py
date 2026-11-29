@@ -297,6 +297,16 @@ class TestItStaysListed:
                                   ledger.scene_order(project_dir), names=names, narrow=True)
         assert SCENE in found.scenes and 'held as disputed' in found.why[SCENE]
 
+    def test_the_snapshot_keeps_it(self, project_dir, tmp_path):
+        """#794's review RR-2: its prose passed, so a contradiction already
+        in it is still told as inherited."""
+        _registry(project_dir)
+        _gate(project_dir, tmp_path, [_relationship()])
+        snap = gate.snapshot(project_dir)
+        assert SCENE in snap.scenes and SCENE not in snap.left_out
+        gate.mark_pending(project_dir, SCENE, 'advisor', 'did not pass')
+        assert SCENE in gate.snapshot(project_dir).left_out
+
     def test_it_never_holds_back_a_later_scene(self, project_dir, tmp_path):
         """#794's review RR-1: the scene passed; the listing is a reminder.
         Neither write (with or without --keep-going) nor revise's narrow
