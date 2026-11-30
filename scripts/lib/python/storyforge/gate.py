@@ -7165,10 +7165,14 @@ def advisories(project_dir: str) -> dict[str, list[dict[str, str]]]:
 
 def _brief_key(project_dir: str, scene_id: str) -> str:
     """A key of the scene's brief promises (`_paragraph_key` of their words):
-    the same key, the same promises."""
-    from storyforge.checker import PROMISE_FIELDS, REGISTRY_PROMISE_FIELDS
+    the same key, the same promises. The entering fields count too: an
+    `_out` item the brief also lists `_in` is carried, not a promise
+    (`checker.brief_from`), so adding one there changes the promises."""
+    from storyforge.checker import (PROMISE_FIELDS, REGISTRY_ENTERING_FIELDS,
+                                    REGISTRY_PROMISE_FIELDS)
     scene = _brief_row(project_dir, scene_id)
-    cells = [f'{c}={scene.get(c) or ""}' for c in (*PROMISE_FIELDS, *REGISTRY_PROMISE_FIELDS)]
+    cells = [f'{c}={scene.get(c) or ""}'
+             for c in (*PROMISE_FIELDS, *REGISTRY_PROMISE_FIELDS, *REGISTRY_ENTERING_FIELDS)]
     return _paragraph_key(_words(' | '.join(cells)).split())
 
 
