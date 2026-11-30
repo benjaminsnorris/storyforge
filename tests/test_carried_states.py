@@ -99,3 +99,45 @@ class TestChecker:
         book = checker.Book.load(project_dir, SCENE)
         brief = checker._brief(book, project_dir, SCENE)
         assert 'A physical state that the brief' in brief.text
+
+
+def _know(project_dir, known_in, known_out):
+    update_scene(SCENE, os.path.join(project_dir, 'reference'),
+                 {'knowledge_in': known_in, 'knowledge_out': known_out})
+
+
+class TestCarriedKnowledge:
+    """`knowledge_out` is cumulative: a fact the brief also lists in
+    `knowledge_in` was known entering the scene. As a promise it asked
+    scenes to show their POV learning what they already knew (23 of 25
+    advisories in an 18-scene Iliad run)."""
+
+    def test_carried_knowledge_holds_entering_and_is_not_a_promise(self, project_dir):
+        _know(project_dir, 'map-anomaly-exists', 'map-anomaly-exists;village-vanished')
+        book = checker.Book.load(project_dir, SCENE)
+        brief = checker._brief(book, project_dir, SCENE)
+        entering, promises = brief.text.split("## The brief's promises")
+        assert 'map-anomaly-exists' in entering and 'map-anomaly-exists' not in promises
+        assert 'map-anomaly-exists' not in brief.promised
+        assert 'village-vanished' in brief.promised
+
+    def test_carried_knowledge_matches_by_alias(self, project_dir):
+        _know(project_dir, 'anomaly in records', 'Map-Anomaly-Exists;village-vanished')
+        book = checker.Book.load(project_dir, SCENE)
+        brief = checker._brief(book, project_dir, SCENE)
+        assert 'map-anomaly-exists' not in brief.promised
+        assert 'village-vanished' in brief.promised
+
+    def test_carried_knowledge_in_words_is_not_a_promise(self, project_dir):
+        _know(project_dir, 'the well is poisoned', 'The well is poisoned;the mayor lied')
+        book = checker.Book.load(project_dir, SCENE)
+        brief = checker._brief(book, project_dir, SCENE)
+        _, promises = brief.text.split("## The brief's promises")
+        assert 'poisoned' not in promises and 'the mayor lied' in promises
+        assert brief.items.get('knowledge_out') == ['the mayor lied']
+
+    def test_knowledge_learned_here_stays_a_promise(self, project_dir):
+        _know(project_dir, 'map-anomaly-exists', 'village-vanished')
+        book = checker.Book.load(project_dir, SCENE)
+        brief = checker._brief(book, project_dir, SCENE)
+        assert 'village-vanished' in brief.promised
