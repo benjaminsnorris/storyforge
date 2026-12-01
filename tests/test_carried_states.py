@@ -11,7 +11,7 @@ two men: the draft invented a left-handed throw to fit both."""
 
 import os
 
-from storyforge import checker
+from storyforge import checker, questions
 from storyforge.elaborate import update_scene
 from storyforge.prompts import build_scene_prompt_from_briefs
 
@@ -99,3 +99,80 @@ class TestChecker:
         book = checker.Book.load(project_dir, SCENE)
         brief = checker._brief(book, project_dir, SCENE)
         assert 'A physical state that the brief' in brief.text
+
+
+def _know(project_dir, known_in, known_out):
+    update_scene(SCENE, os.path.join(project_dir, 'reference'),
+                 {'knowledge_in': known_in, 'knowledge_out': known_out})
+
+
+class TestCarriedKnowledge:
+    """`knowledge_out` is cumulative: a fact the brief also lists in
+    `knowledge_in` was known entering the scene. As a promise it asked
+    scenes to show their POV learning what they already knew (23 of 25
+    advisories in an 18-scene Iliad run)."""
+
+    @staticmethod
+    def _load(project_dir):
+        book = checker.Book.load(project_dir, SCENE)
+        brief = checker._brief(book, project_dir, SCENE)
+        entering, promises = brief.text.split("## The brief's promises")
+        asked = questions.promises_for(
+            brief, fields=questions.promised_fields(book.rows, brief.promised))
+        return brief, entering, promises, asked
+
+    def test_carried_knowledge_holds_entering_and_is_not_a_promise(self, project_dir):
+        _know(project_dir, 'map-anomaly-exists', 'map-anomaly-exists;village-vanished')
+        brief, entering, promises, asked = self._load(project_dir)
+        assert 'map-anomaly-exists' in entering and 'map-anomaly-exists' not in promises
+        assert 'map-anomaly-exists' not in brief.promised
+        assert 'village-vanished' in brief.promised
+        # the yes/no questions ask the same promises (PR #805's review T-1)
+        ids = {p.fact_id for p in asked}
+        assert 'map-anomaly-exists' not in ids and 'village-vanished' in ids
+
+    def test_carried_knowledge_matches_by_alias(self, project_dir):
+        _know(project_dir, 'anomaly in records', 'Map-Anomaly-Exists;village-vanished')
+        brief, entering, promises, _ = self._load(project_dir)
+        assert 'map-anomaly-exists' in entering and 'map-anomaly-exists' not in promises
+        assert 'map-anomaly-exists' not in brief.promised
+        assert 'village-vanished' in brief.promised
+
+    def test_carried_knowledge_in_words_is_not_a_promise(self, project_dir):
+        _know(project_dir, 'the well is poisoned', 'The well is poisoned;the mayor lied')
+        brief, entering, promises, asked = self._load(project_dir)
+        assert 'the well is poisoned' in entering
+        assert brief.entering.get('knowledge_in') == ['the well is poisoned']
+        assert 'poisoned' not in promises and 'the mayor lied' in promises
+        assert brief.items.get('knowledge_out') == ['the mayor lied']
+        assert not any('poisoned' in p.text for p in asked)
+        assert any('the mayor lied' in p.text for p in asked)
+
+    def test_knowledge_learned_here_stays_a_promise(self, project_dir):
+        _know(project_dir, 'map-anomaly-exists', 'village-vanished')
+        brief, *_ = self._load(project_dir)
+        assert 'village-vanished' in brief.promised
+
+    def test_only_knowledge_in_carries_knowledge(self, project_dir):
+        """The same words entering as a physical state don't carry a
+        knowledge fact (PR #805's review T-4)."""
+        update_scene(SCENE, os.path.join(project_dir, 'reference'),
+                     {'knowledge_in': 'map-anomaly-exists',
+                      'physical_state_in': 'the mayor lied',
+                      'knowledge_out': 'the mayor lied'})
+        brief, *_ = self._load(project_dir)
+        assert brief.items.get('knowledge_out') == ['the mayor lied']
+
+    def test_a_carried_planned_fact_is_still_shown_as_planned(self, project_dir):
+        """A carried fact that isn't binding yet still reaches the brief's
+        planned facts, through its knowledge_in entry (T-5)."""
+        path = os.path.join(project_dir, 'reference', 'commitments.csv')
+        text = open(path).read()
+        old = 'village-vanished||knowledge||A village has vanished from the pressure maps||migrated|binding|'
+        assert old in text
+        with open(path, 'w') as f:
+            f.write(text.replace(old, old.replace('|binding|', '|planned|')))
+        _know(project_dir, 'village-vanished', 'village-vanished')
+        brief, *_ = self._load(project_dir)
+        assert 'village-vanished' in brief.planned
+        assert 'village-vanished' not in brief.promised

@@ -945,6 +945,22 @@ def test_an_advisory_row_the_scene_moved_past_says_so(project_dir):
     assert _gate_advisory(status.build_status(project_dir))[0]['stale'] == gate.STALE_BRIEF
 
 
+def test_an_advisory_row_is_stale_when_its_brief_carries_the_fact_in(project_dir):
+    # PR #805's review CR-1: listing a knowledge_out fact in knowledge_in
+    # makes it carried, not a promise, so the row's brief has changed
+    from storyforge import gate
+    from storyforge.checker import Finding
+    from storyforge.elaborate import update_scene
+    finding = Finding('broken-promise', 'PRM', '', '', 'Finds nothing', 'village-vanished',
+                      'not delivered')
+    prose = open(os.path.join(project_dir, 'scenes', 'act1-sc02.md')).read()
+    gate.record_advisory(project_dir, 'act1-sc02', 'draft', [finding], prose=prose)
+    assert _gate_advisory(status.build_status(project_dir))[0]['stale'] == ''
+    update_scene('act1-sc02', os.path.join(project_dir, 'reference'),
+                 {'knowledge_in': 'map-anomaly-exists;village-vanished'})
+    assert _gate_advisory(status.build_status(project_dir))[0]['stale'] == gate.STALE_BRIEF
+
+
 def test_a_graphic_novel_is_drafted_scene_by_scene(tmp_path, monkeypatch):
     # #655: sessions draft prose; a graphic novel's script keeps write --keep-going
     pd = str(tmp_path)

@@ -730,12 +730,21 @@ def brief_from(rows: list[dict[str, str]], project_dir: str, at: str) -> Brief:
     # A state the brief carries in and out unchanged holds entering the scene;
     # it isn't a promise the scene must establish again (F-149)
     carried = carried_states(scene, physical)
+    # Likewise knowledge: `knowledge_out` is cumulative (the schema has it
+    # hold `knowledge_in` plus what is learned), so a fact the brief also
+    # lists in `knowledge_in` is known entering the scene, not one it must
+    # deliver. As a promise it asked a scene to show its POV learning what
+    # they already knew: 23 of 25 advisories in a 18-scene Iliad run
+    knowledge = ledger.alias_map(ledger.view(rows, 'knowledge'))
+    known = {state_key(i, knowledge) for i in _split_cell(scene.get('knowledge_in', ''))}
     for fields, lines in ((REGISTRY_ENTERING_FIELDS, entering),
                           (REGISTRY_PROMISE_FIELDS, promises)):
         for col, type_ in fields.items():
             aliases = ledger.alias_map(ledger.view(rows, type_))
             for item in _split_cell(scene.get(col, '')):
                 if col == 'physical_state_out' and state_key(item, physical) in carried:
+                    continue
+                if col == 'knowledge_out' and state_key(item, knowledge) in known:
                     continue
                 rid = aliases.get(item.lower())
                 if rid is not None and by_id[rid].get('status') == 'planned':

@@ -1170,7 +1170,9 @@ def held_entering(rows: list[dict], ids, scene_id: str, order: dict[str, int],
 
     Only physical facts: a `knowledge_out` fact set earlier may still be
     this scene's to deliver (the point of view learns it here, as
-    `continuity` reads `knowledge_out`), so it stays a promise. One
+    `continuity` reads `knowledge_out`), so it stays a promise, unless the
+    brief also lists it in `knowledge_in` (`checker.brief_from` leaves a
+    carried one out). One
     superseded or ended before the scene doesn't hold: the brief has the
     scene bring it back, and it stays a promise. A fact with no scene of
     the book (backstory, a cut scene) isn't an earlier scene's."""
